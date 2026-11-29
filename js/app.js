@@ -64,6 +64,8 @@
         for (const o of $('pattern').options) o.disabled = !T.patternAllowed(o.value, m.scale);
         if (!T.patternAllowed(m.pattern, m.scale)) m.pattern = 'scale';
         $('pattern').value = m.pattern;
+        for (const o of $('direction').options) o.disabled = !T.directionAllowed(m.pattern, o.value);
+        if (!T.directionAllowed(m.pattern, m.direction)) m.direction = 'forward';
         $('direction').value = m.direction;
         $('progression').value = m.progression;
         $('progression').disabled = m.pattern === 'scale';

@@ -149,9 +149,9 @@
         'chords':          { name: 'Seventh Chords',        tertian: true,  shape: [0, 2, 4, 6] },
         'arpeggios':       { name: 'Arpeggios (1-3-5-8)',   tertian: true,  shape: [0, 2, 4, 7] },
         // Pivot: forward = root, then 3-5-7 rising from below it (C5 E4 G4 B4);
-        // backward = root, then 7-5-3 falling from above it (C4 B4 G4 E4). Each chord's
-        // root goes in the octave nearest the previous note (see placeNearest).
-        'pivot-arpeggios': { name: 'Pivot Arpeggios',       tertian: true, placeNearest: true,  fwd: [7, 2, 4, 6], bwd: [0, 6, 4, 2] },
+        // backward = root, then 7-5-3 falling from above it (C4 B4 G4 E4). Not offered
+        // alternating: switching shapes every chord forces big leaps between chords.
+        'pivot-arpeggios': { name: 'Pivot Arpeggios',       tertian: true, directions: ['forward', 'backward'],  fwd: [7, 2, 4, 6], bwd: [0, 6, 4, 2] },
         'melodic-cells':   { name: 'Melodic Cell', tertian: true }
     };
 
@@ -163,6 +163,11 @@
     };
 
     const PROGRESSIONS = { 'up': 'Up', 'down': 'Down' };
+
+    function directionAllowed(pattern, direction) {
+        const d = PATTERNS[pattern].directions;
+        return !d || d.includes(direction);
+    }
 
     function patternAllowed(pattern, scaleType) {
         return !PATTERNS[pattern].tertian || isTertian(scaleType);
@@ -259,27 +264,13 @@
             const withApproach = (k) => {
                 if (opts.approach !== 'none') notes.push(...approachNotes(scale, k, opts.approach).map(asNote));
             };
-            const nearest = !!(PATTERNS[pattern] && PATTERNS[pattern].placeNearest);
-            // Move a whole stamp by octaves so its first note is nearest the last note.
-            const place = (cell) => {
-                if (!nearest || !notes.length) return cell;
-                const prev = toMidi(notes[notes.length - 1]);
-                let best = 0;
-                for (const o of [-2, -1, 1, 2]) {
-                    if (Math.abs(toMidi(scale.degree(cell[0] + o * scale.len)) - prev) <
-                        Math.abs(toMidi(scale.degree(cell[0] + best * scale.len)) - prev)) best = o;
-                }
-                return cell.map(k => k + best * scale.len);
-            };
-            for (let cell of res.cells) {
-                cell = place(cell);
+            for (const cell of res.cells) {
                 withApproach(cell[0]);
                 notes.push(...cell.map(k => asNote(scale.degree(k))));
             }
             if (ending !== null) {
-                const end = place([ending])[0];
-                withApproach(end);
-                notes.push(asNote(scale.degree(end)));
+                withApproach(ending);
+                notes.push(asNote(scale.degree(ending)));
             }
         }
         notes[notes.length - 1].duration = 'q';
@@ -413,9 +404,11 @@
         const card = {
             root, scale,
             pattern: pick(pool.patterns, rng),
-            direction: pick(pool.directions, rng),
+            direction: null,
             progression: pick(pool.progressions, rng)
         };
+        const dirs = pool.directions.filter(d => directionAllowed(card.pattern, d));
+        card.direction = pick(dirs.length ? dirs : ['forward'], rng);
         if (card.pattern === 'melodic-cells') card.cell = randomCell(rng);
         return card;
     }
@@ -425,7 +418,7 @@
     return {
         describeCell, randomCell, cellOk, cellOffsets,
         LETTERS, SCALES, PATTERNS, DIRECTIONS, PROGRESSIONS, LEVELS, PITCH_CLASSES, NATURAL_KEYS,
-        noteName, toMidi, parseFormula, isTertian, patternAllowed, bestRootName, pitchClassOf,
+        noteName, toMidi, parseFormula, isTertian, patternAllowed, directionAllowed, bestRootName, pitchClassOf,
         buildScale, generateExercise, drawCard, cardId, mod
     };
 });
