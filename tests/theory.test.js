@@ -190,3 +190,29 @@ test('levels only draw from their allowed material', () => {
         assert.ok(T.patternAllowed(p.pattern, p.scale));
     }
 });
+
+test('pivot arpeggios: shapes are fixed and chords join within a tritone', () => {
+    const pcs = (ns) => ns.map(n => n.replace(/\d/, ''));
+    const fwd = names(T.generateExercise('C', 'major', 'pivot-arpeggios', 'forward', 'up'));
+    assert.deepEqual(pcs(fwd.slice(0, 4)), ['C', 'E', 'G', 'B']);
+    const bwd = names(T.generateExercise('C', 'major', 'pivot-arpeggios', 'backward', 'up'));
+    assert.deepEqual(pcs(bwd.slice(0, 4)), ['C', 'B', 'G', 'E']);
+    for (const scale of ['major', 'dorian', 'altered', 'harmonic-minor']) {
+        for (let pc = 0; pc < 12; pc++) {
+            const root = T.bestRootName(pc, scale);
+            for (const direction of Object.keys(T.DIRECTIONS)) {
+                for (const progression of ['up', 'down']) {
+                    const m = T.generateExercise(root, scale, 'pivot-arpeggios', direction, progression).map(T.toMidi);
+                    const desc = [root, scale, direction, progression].join(' ');
+                    for (let i = 0; i < m.length; i += 4) {
+                        // forward: root above the rest; backward: root below the rest
+                        const cell = m.slice(i, i + 4);
+                        if (cell.length === 4) assert.ok(cell[0] > Math.max(...cell.slice(1)) || cell[0] < Math.min(...cell.slice(1)), desc);
+                        if (i > 0) assert.ok(Math.abs(m[i] - m[i - 1]) <= 6, desc + ' join at ' + i);
+                    }
+                    assert.ok(Math.max(...m) - Math.min(...m) <= 30, desc + ' span');
+                }
+            }
+        }
+    }
+});
