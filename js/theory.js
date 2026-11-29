@@ -180,7 +180,9 @@
     // Cell patterns: one cell (run, interval, chord, motif) is built on each scale
     // degree, starting from the tonic: "Up" steps through degrees 0, 1, .. len-1,
     // "Down" through len (the octave), len-1, .. 1. Forward/backward only sets the
-    // order of notes inside each cell. Up resolves to the octave, Down to the root.
+    // order of notes inside each cell. Nothing is added that the description doesn't
+    // imply: the line ends on the next stamp's first note if that note is the tonic,
+    // otherwise on the last note of the last stamp.
     function cellShapes(pattern, opts) {
         if (pattern === 'melodic-cells') {
             const fwd = cellOffsets(opts.cell);
@@ -196,12 +198,16 @@
         const alternating = direction.endsWith('-alt');
         const forwardFirst = direction === 'forward-backward-alt';
         const cells = [];
-        for (let i = 0; i < len; i++) {
+        const stamp = (i) => {
             const base = progression === 'up' ? i : len - i;
             const isFwd = alternating ? (i % 2 === 0) === forwardFirst : direction === 'forward';
-            cells.push((isFwd ? fwd : bwd).map(off => base + off));
-        }
-        return { cells, tonic: progression === 'up' ? len : 0 };
+            return (isFwd ? fwd : bwd).map(off => base + off);
+        };
+        for (let i = 0; i < len; i++) cells.push(stamp(i));
+        // The exercise ends where the next stamp (back on the tonic) would begin, but
+        // only if that stamp starts on the tonic; otherwise the line is left unresolved.
+        const next = stamp(len)[0];
+        return { cells, ending: mod(next, len) === 0 ? next : null };
     }
 
     // ---------- Approach tones (Barry Harris style) ----------
@@ -241,29 +247,26 @@
         if (pattern === 'melodic-cells' && !opts.cell) opts.cell = randomCell(Math.random);
         const scale = buildScale(rootName, scaleType);
         const asNote = (n) => Object.assign(n, { duration: '8' });
-        let notes, tonic = null, lastDeg;
+        let notes, ending = null;
         if (pattern === 'scale') {
-            const degrees = fullScaleDegrees(scale.len, direction);
-            notes = degrees.map(k => asNote(scale.degree(k)));
-            lastDeg = degrees[degrees.length - 1];
+            notes = fullScaleDegrees(scale.len, direction).map(k => asNote(scale.degree(k)));
         } else {
             const res = cellDegrees(pattern, scale.len, direction, progression, opts);
-            tonic = res.tonic;
+            ending = res.ending;
             notes = [];
+            const withApproach = (k) => {
+                if (opts.approach !== 'none') notes.push(...approachNotes(scale, k, opts.approach).map(asNote));
+            };
             for (const cell of res.cells) {
-                if (opts.approach !== 'none') notes.push(...approachNotes(scale, cell[0], opts.approach).map(asNote));
+                withApproach(cell[0]);
                 notes.push(...cell.map(k => asNote(scale.degree(k))));
             }
-            const lastCell = res.cells[res.cells.length - 1];
-            lastDeg = lastCell[lastCell.length - 1];
+            if (ending !== null) {
+                withApproach(ending);
+                notes.push(asNote(scale.degree(ending)));
+            }
         }
-        // Resolve to the tonic with a held note.
-        if (tonic === null || mod(lastDeg, scale.len) === 0) { // already on a tonic: hold it
-            notes[notes.length - 1].duration = 'q';
-        } else {
-            if (opts.approach !== 'none') notes.push(...approachNotes(scale, tonic, opts.approach).map(asNote));
-            notes.push(Object.assign(scale.degree(tonic), { duration: 'q' }));
-        }
+        notes[notes.length - 1].duration = 'q';
         return fitRange(notes);
     }
 

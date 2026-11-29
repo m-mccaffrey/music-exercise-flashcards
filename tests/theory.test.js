@@ -62,11 +62,12 @@ test('full C major scale, forward and alternating', () => {
         ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5', 'B4', 'A4', 'G4', 'F4', 'E4', 'D4', 'C4']);
 });
 
-test('thirds up resolve to the octave; thirds down resolve to the root', () => {
+test('thirds up and down', () => {
     assert.deepEqual(names(T.generateExercise('C', 'major', 'thirds', 'forward', 'up')),
         ['C4', 'E4', 'D4', 'F4', 'E4', 'G4', 'F4', 'A4', 'G4', 'B4', 'A4', 'C5', 'B4', 'D5', 'C5']);
+    // Backward stamps going down: the next stamp would start on E, so it ends on D4.
     assert.deepEqual(names(T.generateExercise('C', 'major', 'thirds', 'backward', 'down')),
-        ['E5', 'C5', 'D5', 'B4', 'C5', 'A4', 'B4', 'G4', 'A4', 'F4', 'G4', 'E4', 'F4', 'D4', 'C4']);
+        ['E5', 'C5', 'D5', 'B4', 'C5', 'A4', 'B4', 'G4', 'A4', 'F4', 'G4', 'E4', 'F4', 'D4']);
     // Down = cells built on the octave, then each degree below it.
     assert.deepEqual(names(T.generateExercise('C', 'major', '3-note', 'forward', 'down')).slice(0, 6),
         ['C5', 'D5', 'E5', 'B4', 'C5', 'D5']);
@@ -110,17 +111,18 @@ test('seventh chords and pivot arpeggios', () => {
         ['C4', 'B4', 'G4', 'E4']);
 });
 
-test('every exercise ends on the tonic', () => {
-    const rng = seeded(7);
-    for (const level of Object.keys(T.LEVELS)) {
-        for (let i = 0; i < 300; i++) {
-            const c = T.drawCard(level, rng);
-            const approach = ['none', 'approach', 'enclosure'][i % 3];
-            const notes = T.generateExercise(c.root, c.scale, c.pattern, c.direction, c.progression, { cell: c.cell, approach });
-            const last = notes[notes.length - 1];
-            assert.equal(T.noteName(last), T.noteName(T.buildScale(c.root, c.scale).notes[0]), JSON.stringify(c));
-        }
-    }
+test('exercises end on the next stamp only when it starts on the tonic', () => {
+    const last = (...a) => names(T.generateExercise(...a)).at(-1);
+    // Forward stamps start on their degree, so the line lands on the tonic.
+    assert.equal(last('C', 'major', 'thirds', 'forward', 'up'), 'C5');
+    assert.equal(last('C', 'major', 'chords', 'forward', 'down'), 'C4');
+    // Backward thirds would start on E: left dangling on the last stamp (D5 B4).
+    assert.equal(last('C', 'major', 'thirds', 'backward', 'up'), 'B4');
+    // Pivot backward starts on the root: lands on the tonic.
+    assert.equal(last('C', 'major', 'pivot-arpeggios', 'backward', 'up'), 'C5');
+    // Alternating: 7 stamps, so the 8th is the other direction from the 1st.
+    assert.equal(last('C', 'major', 'thirds', 'forward-backward-alt', 'up'), 'D5'); // next stamp is backward (E5 C5)
+    assert.equal(last('C', 'major', 'thirds', 'backward-forward-alt', 'up'), 'C5');
 });
 
 test('exercises stay in a guitar-friendly written range (E3..E6, at most a semitone over)', () => {
