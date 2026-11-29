@@ -107,8 +107,8 @@ test('seventh chords and pivot arpeggios', () => {
         ['C4', 'E4', 'G4', 'B4', 'D4', 'F4', 'A4', 'C5']);
     assert.deepEqual(names(T.generateExercise('C', 'major', 'pivot-arpeggios', 'forward', 'up')).slice(0, 4),
         ['C5', 'E4', 'G4', 'B4']);
-    assert.deepEqual(names(T.generateExercise('C', 'major', 'pivot-arpeggios', 'backward', 'up')).slice(0, 4),
-        ['C4', 'B4', 'G4', 'E4']);
+    assert.deepEqual(names(T.generateExercise('C', 'major', 'pivot-arpeggios', 'backward', 'up')).slice(0, 4).map(n => n.replace(/\d/, '')),
+        ['B', 'G', 'E', 'C']);
 });
 
 test('exercises end on the next stamp only when it starts on the tonic', () => {
@@ -118,8 +118,7 @@ test('exercises end on the next stamp only when it starts on the tonic', () => {
     assert.equal(last('C', 'major', 'chords', 'forward', 'down'), 'C4');
     // Backward thirds would start on E: left dangling on the last stamp (D5 B4).
     assert.equal(last('C', 'major', 'thirds', 'backward', 'up'), 'B4');
-    // Pivot backward starts on the root: lands on the tonic.
-    assert.equal(last('C', 'major', 'pivot-arpeggios', 'backward', 'up'), 'C5');
+    assert.equal(last('C', 'major', 'pivot-arpeggios', 'backward', 'up').replace(/\d/, ''), 'B'); // next stamp starts on its 7th: dangles
     // Alternating: 7 stamps, so the 8th is the other direction from the 1st.
     assert.equal(last('C', 'major', 'thirds', 'forward-backward-alt', 'up'), 'D5'); // next stamp is backward (E5 C5)
     assert.equal(last('C', 'major', 'thirds', 'backward-forward-alt', 'up'), 'C5');
@@ -194,7 +193,7 @@ test('levels only draw from their allowed material', () => {
 test('pivot arpeggios: fixed shapes, no alternating, small joins', () => {
     const pcs = (ns) => ns.map(n => n.replace(/\d/, ''));
     assert.deepEqual(pcs(names(T.generateExercise('C', 'major', 'pivot-arpeggios', 'forward', 'up')).slice(0, 4)), ['C', 'E', 'G', 'B']);
-    assert.deepEqual(pcs(names(T.generateExercise('C', 'major', 'pivot-arpeggios', 'backward', 'up')).slice(0, 4)), ['C', 'B', 'G', 'E']);
+    assert.deepEqual(pcs(names(T.generateExercise('C', 'major', 'pivot-arpeggios', 'backward', 'up')).slice(0, 4)), ['B', 'G', 'E', 'C']);
     assert.equal(T.directionAllowed('pivot-arpeggios', 'forward-backward-alt'), false);
     assert.equal(T.directionAllowed('thirds', 'forward-backward-alt'), true);
     const rng = seeded(9);

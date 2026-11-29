@@ -149,9 +149,10 @@
         'chords':          { name: 'Seventh Chords',        tertian: true,  shape: [0, 2, 4, 6] },
         'arpeggios':       { name: 'Arpeggios (1-3-5-8)',   tertian: true,  shape: [0, 2, 4, 7] },
         // Pivot: forward = root, then 3-5-7 rising from below it (C5 E4 G4 B4);
-        // backward = root, then 7-5-3 falling from above it (C4 B4 G4 E4). Not offered
+        // backward = the 7 below the root, then up to 5-3-1 falling (B3 G4 E4 C4). Mirror
+        // images: forward repeats a note between chords going down, backward going up. Not offered
         // alternating: switching shapes every chord forces big leaps between chords.
-        'pivot-arpeggios': { name: 'Pivot Arpeggios',       tertian: true, directions: ['forward', 'backward'],  fwd: [7, 2, 4, 6], bwd: [0, 6, 4, 2] },
+        'pivot-arpeggios': { name: 'Pivot Arpeggios',       tertian: true, directions: ['forward', 'backward'],  fwd: [7, 2, 4, 6], bwd: [-1, 4, 2, 0] },
         'melodic-cells':   { name: 'Melodic Cell', tertian: true }
     };
 
