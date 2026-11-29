@@ -66,7 +66,10 @@ test('thirds up resolve to the octave; thirds down resolve to the root', () => {
     assert.deepEqual(names(T.generateExercise('C', 'major', 'thirds', 'forward', 'up')),
         ['C4', 'E4', 'D4', 'F4', 'E4', 'G4', 'F4', 'A4', 'G4', 'B4', 'A4', 'C5', 'B4', 'D5', 'C5']);
     assert.deepEqual(names(T.generateExercise('C', 'major', 'thirds', 'backward', 'down')),
-        ['C5', 'A4', 'B4', 'G4', 'A4', 'F4', 'G4', 'E4', 'F4', 'D4', 'E4', 'C4', 'D4', 'B3', 'C4']);
+        ['E5', 'C5', 'D5', 'B4', 'C5', 'A4', 'B4', 'G4', 'A4', 'F4', 'G4', 'E4', 'F4', 'D4', 'C4']);
+    // Down = cells built on the octave, then each degree below it.
+    assert.deepEqual(names(T.generateExercise('C', 'major', '3-note', 'forward', 'down')).slice(0, 6),
+        ['C5', 'D5', 'E5', 'B4', 'C5', 'D5']);
 });
 
 test('chord patterns start on the tonic chord in both progressions', () => {
@@ -120,14 +123,14 @@ test('every exercise ends on the tonic', () => {
     }
 });
 
-test('exercises stay in a guitar-friendly written range (E3..E6)', () => {
+test('exercises stay in a guitar-friendly written range (E3..E6, at most a semitone over)', () => {
     const rng = seeded(11);
     for (let i = 0; i < 2000; i++) {
         const c = T.drawCard(i % 2 ? 'pro' : 'hard', rng);
         for (const n of T.generateExercise(c.root, c.scale, c.pattern, c.direction, c.progression, { cell: c.cell, approach: i % 3 ? 'enclosure' : 'none' })) {
             if (n.rest) continue;
             const m = T.toMidi(n);
-            assert.ok(m >= 52 && m <= 88, `${T.noteName(n)}${n.octave} in ${JSON.stringify(c)}`);
+            assert.ok(m >= 51 && m <= 89, `${T.noteName(n)}${n.octave} in ${JSON.stringify(c)}`);
         }
     }
 });

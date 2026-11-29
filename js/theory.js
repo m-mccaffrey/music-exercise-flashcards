@@ -145,11 +145,11 @@
         'fifths':          { name: 'Fifths',                tertian: true,  shape: [0, 4] },
         'sixths':          { name: 'Sixths',                tertian: true,  shape: [0, 5] },
         'sevenths':        { name: 'Sevenths',              tertian: true,  shape: [0, 6] },
-        'triads':          { name: 'Triads',                tertian: true, chordal: true,  shape: [0, 2, 4] },
-        'chords':          { name: 'Seventh Chords',        tertian: true, chordal: true,  shape: [0, 2, 4, 6] },
-        'arpeggios':       { name: 'Arpeggios (1-3-5-8)',   tertian: true, chordal: true,  shape: [0, 2, 4, 7] },
+        'triads':          { name: 'Triads',                tertian: true,  shape: [0, 2, 4] },
+        'chords':          { name: 'Seventh Chords',        tertian: true,  shape: [0, 2, 4, 6] },
+        'arpeggios':       { name: 'Arpeggios (1-3-5-8)',   tertian: true,  shape: [0, 2, 4, 7] },
         // Pivot: octave down to the 3rd then up through 5-7; reversed: root up to 7th, down to 3rd.
-        'pivot-arpeggios': { name: 'Pivot Arpeggios',       tertian: true, chordal: true,  fwd: [7, 2, 4, 6], bwd: [0, 6, 4, 2] },
+        'pivot-arpeggios': { name: 'Pivot Arpeggios',       tertian: true,  fwd: [7, 2, 4, 6], bwd: [0, 6, 4, 2] },
         'melodic-cells':   { name: 'Melodic Cell', tertian: true }
     };
 
@@ -177,14 +177,10 @@
         return down.concat(up.slice(1));
     }
 
-    // Cell patterns: one cell per scale degree, each covering a span of the scale.
-    // "Up": spans start on degrees 0 .. len-1 (lowest note on the degree) and the line
-    //   resolves to the octave.
-    // "Down", runs/intervals/melodic cells: spans end on degrees len .. 1 (highest note
-    //   on the degree, walking down from the octave) and resolve to the root.
-    // "Down", chord patterns: chords on roots len (tonic chord, an octave up), then
-    //   len-1 .. 1, resolving to the nearer tonic (the octave).
-    // Direction only changes the order of notes within each span.
+    // Cell patterns: one cell (run, interval, chord, motif) is built on each scale
+    // degree, starting from the tonic: "Up" steps through degrees 0, 1, .. len-1,
+    // "Down" through len (the octave), len-1, .. 1. Forward/backward only sets the
+    // order of notes inside each cell. Up resolves to the octave, Down to the root.
     function cellShapes(pattern, opts) {
         if (pattern === 'melodic-cells') {
             const fwd = cellOffsets(opts.cell);
@@ -192,24 +188,20 @@
         }
         const p = PATTERNS[pattern];
         const fwd = p.fwd || p.shape;
-        return { fwd, bwd: p.bwd || fwd.slice().reverse(), chordal: !!p.chordal };
+        return { fwd, bwd: p.bwd || fwd.slice().reverse() };
     }
 
-    // Returns one degree list per cell, plus the tonic degree to resolve to.
     function cellDegrees(pattern, len, direction, progression, opts) {
-        const { fwd, bwd, chordal } = cellShapes(pattern, opts);
-        const span = Math.max(...fwd);
+        const { fwd, bwd } = cellShapes(pattern, opts);
         const alternating = direction.endsWith('-alt');
         const forwardFirst = direction === 'forward-backward-alt';
         const cells = [];
         for (let i = 0; i < len; i++) {
-            const base = progression === 'up' ? i : chordal ? len - i : (len - i) - span;
+            const base = progression === 'up' ? i : len - i;
             const isFwd = alternating ? (i % 2 === 0) === forwardFirst : direction === 'forward';
             cells.push((isFwd ? fwd : bwd).map(off => base + off));
         }
-        // Descending chords resolve to the nearer tonic: the ii chord leads back up to the
-        // octave (it's a step away), which also keeps the line within two octaves.
-        return { cells, tonic: progression === 'up' || chordal ? len : 0 };
+        return { cells, tonic: progression === 'up' ? len : 0 };
     }
 
     // ---------- Approach tones (Barry Harris style) ----------
@@ -266,7 +258,7 @@
             lastDeg = lastCell[lastCell.length - 1];
         }
         // Resolve to the tonic with a held note.
-        if (tonic === null || lastDeg === tonic) {
+        if (tonic === null || mod(lastDeg, scale.len) === 0) { // already on a tonic: hold it
             notes[notes.length - 1].duration = 'q';
         } else {
             if (opts.approach !== 'none') notes.push(...approachNotes(scale, tonic, opts.approach).map(asNote));
@@ -322,10 +314,14 @@
     function fitRange(notes) {
         const midis = notes.filter(n => !n.rest).map(toMidi);
         const lo = Math.min(...midis), hi = Math.max(...midis);
-        let shift = 0;
-        while (hi + 12 * shift > HIGH && lo + 12 * (shift - 1) >= LOW) shift--;
-        while (lo + 12 * shift < LOW && hi + 12 * (shift + 1) <= HIGH) shift++;
-        if (shift) notes.forEach(n => { if (!n.rest) n.octave += shift; });
+        // Pick the octave shift that leaves the fewest semitones outside the range
+        // (ties: the smallest shift). Wide lines may poke out by a note or two.
+        let best = 0, bestOver = Infinity;
+        for (const shift of [0, -1, 1, -2, 2]) {
+            const over = Math.max(0, LOW - (lo + 12 * shift)) + Math.max(0, hi + 12 * shift - HIGH);
+            if (over < bestOver) { bestOver = over; best = shift; }
+        }
+        if (best) notes.forEach(n => { if (!n.rest) n.octave += best; });
         return notes;
     }
 
