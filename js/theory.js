@@ -177,10 +177,14 @@
         return down.concat(up.slice(1));
     }
 
-    // Cell patterns: one cell per scale degree. "Up" anchors each cell's lowest note on
-    // degrees 0..len-1 and resolves to the octave. "Down" anchors runs/intervals by their
-    // highest note on degrees len..1, and chordal cells on chord roots len-1..0; both
-    // resolve to the root.
+    // Cell patterns: one cell per scale degree, each covering a span of the scale.
+    // "Up": spans start on degrees 0 .. len-1 (lowest note on the degree) and the line
+    //   resolves to the octave.
+    // "Down", runs/intervals/melodic cells: spans end on degrees len .. 1 (highest note
+    //   on the degree, walking down from the octave) and resolve to the root.
+    // "Down", chord patterns: chords on roots len (tonic chord, an octave up), then
+    //   len-1 .. 1, resolving to the nearer tonic (the octave).
+    // Direction only changes the order of notes within each span.
     function cellShapes(pattern, opts) {
         if (pattern === 'melodic-cells') {
             const fwd = cellOffsets(opts.cell);
@@ -199,13 +203,13 @@
         const forwardFirst = direction === 'forward-backward-alt';
         const cells = [];
         for (let i = 0; i < len; i++) {
-            // Chordal cells descend through chord roots (7th chord .. tonic chord);
-            // other cells descend so each cell's top note walks down from the octave.
-            const base = progression === 'up' ? i : chordal ? len - 1 - i : (len - i) - span;
+            const base = progression === 'up' ? i : chordal ? len - i : (len - i) - span;
             const isFwd = alternating ? (i % 2 === 0) === forwardFirst : direction === 'forward';
             cells.push((isFwd ? fwd : bwd).map(off => base + off));
         }
-        return { cells, tonic: progression === 'up' ? len : 0 };
+        // Descending chords resolve to the nearer tonic: the ii chord leads back up to the
+        // octave (it's a step away), which also keeps the line within two octaves.
+        return { cells, tonic: progression === 'up' || chordal ? len : 0 };
     }
 
     // ---------- Approach tones (Barry Harris style) ----------

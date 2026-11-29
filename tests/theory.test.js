@@ -69,6 +69,30 @@ test('thirds up resolve to the octave; thirds down resolve to the root', () => {
         ['C5', 'A4', 'B4', 'G4', 'A4', 'F4', 'G4', 'E4', 'F4', 'D4', 'E4', 'C4', 'D4', 'B3', 'C4']);
 });
 
+test('chord patterns start on the tonic chord in both progressions', () => {
+    for (const scale of ['major', 'lydian', 'harmonic-minor', 'altered']) {
+        const sc = T.buildScale('Eb', scale).notes.map(n => T.mod(T.toMidi(n), 12));
+        const tonicChord = [sc[0], sc[2], sc[4], sc[6]];
+        for (const pattern of ['triads', 'chords', 'arpeggios', 'pivot-arpeggios']) {
+            for (const direction of Object.keys(T.DIRECTIONS)) {
+                for (const progression of ['up', 'down']) {
+                    const notes = T.generateExercise('Eb', scale, pattern, direction, progression);
+                    const size = pattern === 'triads' ? 3 : 4;
+                    const firstCell = notes.slice(0, size).map(n => T.mod(T.toMidi(n), 12));
+                    assert.ok(firstCell.every(pc => tonicChord.includes(pc)), [scale, pattern, direction, progression].join(' '));
+                }
+            }
+        }
+    }
+    // The reported case: Eb Lydian pivot arpeggios going down start on Ebmaj7.
+    const piv = names(T.generateExercise('Eb', 'lydian', 'pivot-arpeggios', 'forward', 'down')).slice(0, 4);
+    assert.deepEqual(piv.map(n => n.replace(/\d/, '')), ['Eb', 'G', 'Bb', 'D']);
+    // Descending 7th chords: Cmaj7 (octave), Bm7b5, Am7, ...
+    const ch = names(T.generateExercise('C', 'major', 'chords', 'forward', 'down'));
+    assert.deepEqual(ch.slice(0, 8).map(n => n.replace(/\d/, '')), ['C', 'E', 'G', 'B', 'B', 'D', 'F', 'A']);
+    assert.equal(ch.at(-1).replace(/\d/, ''), 'C');
+});
+
 test('3-note groups, alternating, up', () => {
     assert.deepEqual(names(T.generateExercise('C', 'major', '3-note', 'forward-backward-alt', 'up')).slice(0, 9),
         ['C4', 'D4', 'E4', 'F4', 'E4', 'D4', 'E4', 'F4', 'G4']);
