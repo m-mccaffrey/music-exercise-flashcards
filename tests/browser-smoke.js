@@ -42,6 +42,25 @@ const { chromium } = require('playwright');
     await page.click('[data-mode="manual"]');
     for (let i = 0; i < 60; i++) { await page.click('#random'); await check('manual'); }
 
+    // Melodic cells in manual mode: a cell survives a key change, a library cell can be
+    // picked, and Regenerate draws a new random one.
+    const cellText = () => page.textContent('#card-line');
+    await page.selectOption('#scale', 'major');
+    await page.selectOption('#pattern', 'melodic-cells');
+    await page.selectOption('#direction', 'forward');
+    await page.selectOption('#progression', 'up');
+    await page.selectOption('#cell', 'random');
+    const kept = await cellText();
+    await page.selectOption('#key', '5');
+    if (await cellText() !== kept) errors.push('cell changed with the key');
+    let redrawn = false;
+    for (let i = 0; i < 10; i++) { await page.click('#next'); redrawn = redrawn || await cellText() !== kept; }
+    if (!redrawn) errors.push('Regenerate never changed the cell');
+    await page.selectOption('#cell', '1,1,2');
+    if (!(await cellText()).includes('1 2 3 5')) errors.push('library cell not shown: ' + await cellText());
+    await check('melodic cell');
+    if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
+
     // MIDI practice: play the current card evenly with one wrong note, then a clean take.
     await page.click('[data-mode="auto"]');
     await page.click('[data-level="easy"]');

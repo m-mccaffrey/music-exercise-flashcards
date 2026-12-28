@@ -180,3 +180,4 @@ kbd {
 .notation svg .t-bad path { fill: var(--bad); stroke: var(--bad); }
 .timing-key { font-size: 0.8rem; }
 .timing-key .k-good { color: var(--good); } .timing-key .k-ok { color: #d9a400; } .timing-key .k-bad { color: var(--bad); }
+.card-line .cell-steps { margin: 0 0 0 12px; }

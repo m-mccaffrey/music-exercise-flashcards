@@ -53,6 +53,8 @@
             scaleSel.appendChild(g);
         }
         fillSelect($('pattern'), Object.entries(T.PATTERNS).map(([k, p]) => [k, p.name]));
+        fillSelect($('cell'), [['random', 'Random']].concat(
+            T.CELL_LIBRARY.map(c => [c.join(','), T.describeCellDegrees(c)])));
         fillSelect($('direction'), Object.entries(T.DIRECTIONS));
         fillSelect($('progression'), Object.entries(T.PROGRESSIONS));
     }
@@ -69,13 +71,33 @@
         $('direction').value = m.direction;
         $('progression').value = m.progression;
         $('progression').disabled = m.pattern === 'scale';
+        $('cell-control').hidden = m.pattern !== 'melodic-cells';
+        for (const o of $('cell').options) {
+            o.disabled = o.value !== 'random' && !T.cellJoinOk(parseCell(o.value), m.direction, m.progression);
+        }
+        const chosen = [...$('cell').options].find(o => o.value === m.cell);
+        if (!chosen || chosen.disabled) m.cell = 'random';
+        $('cell').value = m.cell;
+    }
+
+    function parseCell(value) { return value.split(',').map(Number); }
+
+    // The random cell stays put while you change key, scale or direction, so one cell
+    // can be practised everywhere; Regenerate (or a direction it can't join in) redraws.
+    let manualCell = null;
+    function manualCellFor(m) {
+        if (m.cell !== 'random') return parseCell(m.cell);
+        if (!manualCell || !T.cellJoinOk(manualCell, m.direction, m.progression)) {
+            manualCell = T.randomCell(Math.random, m.direction, m.progression);
+        }
+        return manualCell;
     }
 
     function manualCard() {
         const m = state.settings.manual;
         const card = { root: T.bestRootName(+m.pc, m.scale), scale: m.scale, pattern: m.pattern,
             direction: m.direction, progression: m.progression };
-        if (m.pattern === 'melodic-cells') card.cell = T.randomCell();
+        if (m.pattern === 'melodic-cells') card.cell = manualCellFor(m);
         return card;
     }
 
@@ -108,6 +130,9 @@
         showCard(card);
     }
 
+    // Next card / Regenerate: also draws a new random cell in manual mode.
+    function regenerate() { manualCell = null; nextCard(); }
+
     function showCard(card) {
         stopPlayback();
         state.card = card;
@@ -125,7 +150,11 @@
         lineEl.hidden = !card.cell;
         if (card.cell) {
             lineEl.innerHTML = '<span class="muted">Cell</span>';
-            lineEl.appendChild(document.createTextNode(T.describeCell(card.cell)));
+            lineEl.appendChild(document.createTextNode(T.describeCellDegrees(card.cell)));
+            const steps = document.createElement('span');
+            steps.className = 'muted cell-steps';
+            steps.textContent = T.describeCell(card.cell);
+            lineEl.appendChild(steps);
         }
         $('card-tags').innerHTML = '';
         for (const t of tags) {
@@ -536,7 +565,7 @@
         document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
             state.settings.level = b.dataset.level; saveSettings(); applyMode(); nextCard();
         }));
-        for (const id of ['key', 'scale', 'pattern', 'direction', 'progression']) {
+        for (const id of ['key', 'scale', 'pattern', 'cell', 'direction', 'progression']) {
             $(id).addEventListener('change', () => {
                 state.settings.manual[id === 'key' ? 'pc' : id] = $(id).value;
                 syncManualControls(); saveSettings(); nextCard();
@@ -546,10 +575,11 @@
             const c = T.drawCard('pro');
             const m = state.settings.manual;
             Object.assign(m, { pc: T.pitchClassOf(c.root), scale: c.scale, pattern: c.pattern,
-                direction: c.direction, progression: c.progression });
+                direction: c.direction, progression: c.progression, cell: 'random' });
+            manualCell = c.cell || null;
             syncManualControls(); saveSettings(); nextCard();
         });
-        $('next').addEventListener('click', nextCard);
+        $('next').addEventListener('click', regenerate);
         $('approach').value = state.settings.approach || 'none';
         $('approach').addEventListener('change', () => {
             state.settings.approach = $('approach').value; saveSettings();
@@ -575,7 +605,7 @@
         document.addEventListener('keydown', (e) => {
             const tag = e.target.tagName;
             if (tag === 'SELECT' || tag === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
-            if (e.key === ' ' || e.key === 'n') { e.preventDefault(); nextCard(); }
+            if (e.key === ' ' || e.key === 'n') { e.preventDefault(); regenerate(); }
             else if (e.key === 'p') startPlayback();
             else if (e.key === 't') newTake();
             else if (e.key === 'b') playBest();

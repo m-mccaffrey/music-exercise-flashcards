@@ -136,17 +136,48 @@ test('exercises stay in a guitar-friendly written range (E3..E6, at most a semit
     }
 });
 
-test('random cells follow the cell rules', () => {
+test('random cells follow the shape rules and join cleanly', () => {
     const rng = seeded(3);
-    for (let i = 0; i < 2000; i++) {
-        const cell = T.randomCell(rng);
-        assert.ok(cell.length >= 2 && cell.length <= 4, String(cell));
-        assert.ok(T.cellOk(cell), String(cell));
-        assert.ok(cell.every(st => st !== 0));
-        const offs = T.cellOffsets(cell);
-        assert.notEqual(Math.abs(offs[offs.length - 1]), 1, 'cell must not end a step from its start: ' + cell);
+    const lib = new Set(T.CELL_LIBRARY.map(String));
+    for (const direction of Object.keys(T.DIRECTIONS)) {
+        for (const progression of ['up', 'down']) {
+            for (let i = 0; i < 1000; i++) {
+                const cell = T.randomCell(rng, direction, progression);
+                assert.ok(lib.has(String(cell)) || T.cellOk(cell), String(cell));
+                // Check the join on real notes, not just the formula.
+                const notes = T.generateExercise('C', 'major', 'melodic-cells', direction, progression, { cell });
+                const size = cell.length + 1;
+                for (let k = size; k < size * 7; k += size) {
+                    const jump = Math.abs(T.toMidi(notes[k]) - T.toMidi(notes[k - 1]));
+                    assert.ok(jump >= 1 && jump <= 8, [direction, progression, cell].join(' '));
+                }
+            }
+        }
     }
+});
+
+test('cell shape rules', () => {
+    assert.equal(T.cellOk([2, -1, 2]), true);
+    assert.equal(T.cellOk([1, 1, 1]), false, 'scale run');
+    assert.equal(T.cellOk([2, 2]), false, 'triad');
+    assert.equal(T.cellOk([2, 3]), false, 'stacked leaps');
+    assert.equal(T.cellOk([3, -3, 1]), false, 'undone leap');
+    assert.equal(T.cellOk([5, -3, 1]), false, 'two big leaps');
+});
+
+test('library cells are distinct and each works in every progression somehow', () => {
+    assert.equal(new Set(T.CELL_LIBRARY.map(String)).size, T.CELL_LIBRARY.length);
+    for (const c of T.CELL_LIBRARY) {
+        for (const p of ['up', 'down']) {
+            assert.ok(T.cellJoinOk(c, 'forward', p) || T.cellJoinOk(c, 'backward', p), String(c));
+        }
+    }
+});
+
+test('cells are described by degree and by interval', () => {
     assert.equal(T.describeCell([2, -1, 3]), '↑3 ↓2 ↑4');
+    assert.equal(T.describeCellDegrees([2, -1, 3]), '1 3 2 5');
+    assert.equal(T.describeCellDegrees([-1, 1, 2]), '1 low 7 1 3');
 });
 
 test('melodic cells are sequenced through the scale', () => {

@@ -252,7 +252,7 @@
     // opts: { cell: interval list for melodic cells, approach: 'none'|'approach'|'enclosure' }
     function generateExercise(rootName, scaleType, pattern, direction, progression, opts) {
         opts = Object.assign({ approach: 'none' }, opts);
-        if (pattern === 'melodic-cells' && !opts.cell) opts.cell = randomCell(Math.random);
+        if (pattern === 'melodic-cells' && !opts.cell) opts.cell = randomCell(Math.random, direction, progression);
         const scale = buildScale(rootName, scaleType);
         const asNote = (n) => Object.assign(n, { duration: '8' });
         let notes, ending = null;
@@ -292,31 +292,87 @@
         return cell.map(st => (st > 0 ? '↑' : '↓') + (Math.abs(st) + 1)).join(' ');
     }
 
-    // Rules: 2-4 intervals (2nd..6th, no unisons), stays within a 4th below / 6th
-    // above the starting note, has at least one leap, never ends a step away from its
-    // start (the next cell starts there, so that would repeat a note), and doesn't
-    // immediately undo a leap.
-    function cellOk(cell) {
-        const offs = cellOffsets(cell);
-        if (Math.min(...offs) < -3 || Math.max(...offs) > 5) return false;
-        if (!cell.some(st => Math.abs(st) >= 2)) return false;
-        const net = offs[offs.length - 1];
-        if (Math.abs(net) === 1) return false;
-        for (let i = 1; i < cell.length; i++) if (cell[i] === -cell[i - 1] && Math.abs(cell[i]) >= 2) return false;
-        if (new Set(offs).size < offs.length - 1) return false; // mostly distinct notes
-        return true;
+    // The cell as scale degrees when built on the tonic, e.g. "1 3 2 5". Notes under
+    // the tonic are marked "low".
+    function describeCellDegrees(cell) {
+        return cellOffsets(cell).map(o => (o < 0 ? 'low ' : '') + (mod(o, 7) + 1)).join(' ');
     }
 
-    function randomCell(rng) {
+    // Common cells, written as offsets from the degree they're built on.
+    const CELL_LIBRARY = [
+        [0, 1, 2, 4],     // 1 2 3 5
+        [0, 2, 1, 3],     // 1 3 2 4
+        [0, 2, 3, 4],     // 1 3 4 5
+        [0, 2, 1, 0],     // 1 3 2 1
+        [0, 2, 4, 2],     // 1 3 5 3
+        [0, 2, 4, 3],     // 1 3 5 4
+        [0, 4, 3, 2],     // 1 5 4 3
+        [0, 4, 2, 1],     // 1 5 3 2
+        [0, 4, 2, 3],     // 1 5 3 4
+        [0, 3, 2, 1],     // 1 4 3 2
+        [0, 3, 2, 4],     // 1 4 3 5
+        [0, 1, 4, 2],     // 1 2 5 3
+        [0, 4, 5, 4],     // 1 5 6 5
+        [0, -1, 0, 2],    // 1 low-7 1 3   (lower neighbour)
+        [0, 1, 0, 2],     // 1 2 1 3       (upper neighbour)
+        [0, 1, -1, 0],    // 1 2 low-7 1   (turn around the note)
+        [0, 2, 1, -1, 0]  // 1 3 2 low-7 1
+    ].map(offs => offs.slice(1).map((o, i) => o - offs[i]));
+
+    // Scale steps from the last note of one cell to the first note of the next.
+    // 0 means the same note twice in a row. Alternating cells always join by step.
+    function cellJoin(cell, direction, progression) {
+        const move = progression === 'up' ? 1 : -1;
+        if (direction.endsWith('-alt')) return move;
+        const net = cellOffsets(cell).pop();
+        return direction === 'forward' ? move - net : move + net;
+    }
+
+    // Consecutive cells must not repeat a note or leap more than a 5th between them.
+    function cellJoinOk(cell, direction, progression) {
+        const j = Math.abs(cellJoin(cell, direction, progression));
+        return j >= 1 && j <= 4;
+    }
+
+    // Shape rules for random cells:
+    // - 3 to 5 notes covering no more than a 6th
+    // - at least one leap (otherwise it's a scale run), at most one of a 4th or more
+    // - not just stacked thirds (those are the Triads and Seventh Chords patterns)
+    // - a leap of a 4th or more is never extended by another leap the same way
+    // - a leap is never immediately undone, and at most one note is revisited
+    function cellOk(cell) {
+        const offs = cellOffsets(cell), size = cell.map(Math.abs);
+        if (cell.length < 2 || cell.length > 4 || size.some(n => n < 1)) return false;
+        if (Math.max(...offs) - Math.min(...offs) > 5) return false;
+        if (!size.some(n => n >= 2) || size.filter(n => n >= 3).length > 1) return false;
+        if (cell.every(st => st === cell[0])) return false;
+        for (let i = 1; i < cell.length; i++) {
+            const sameWay = cell[i] * cell[i - 1] > 0;
+            if (sameWay && Math.min(size[i], size[i - 1]) >= 2 && Math.max(size[i], size[i - 1]) >= 3) return false;
+            if (cell[i] === -cell[i - 1] && size[i] >= 2) return false;
+        }
+        return new Set(offs).size >= offs.length - 1;
+    }
+
+    // A cell suited to the direction and progression: half the time a common one from
+    // the library, otherwise a new random shape (mostly 4 notes).
+    function randomCell(rng, direction, progression) {
         rng = rng || Math.random;
+        direction = direction || 'forward';
+        progression = progression || 'up';
+        const joins = (c) => cellJoinOk(c, direction, progression);
+        const library = CELL_LIBRARY.filter(joins);
+        const fromLibrary = () => library[Math.floor(rng() * library.length)].slice();
+        if (rng() < 0.5) return fromLibrary();
         const SIZES = [1, 1, 1, 2, 2, 2, 3, 3, 4, 5]; // weight toward steps and thirds
+        const r = rng();
+        const n = r < 0.2 ? 2 : r < 0.8 ? 3 : 4; // intervals; notes = n + 1
         for (let tries = 0; tries < 500; tries++) {
-            const n = 2 + Math.floor(rng() * 3);
             const cell = [];
             for (let i = 0; i < n; i++) cell.push(SIZES[Math.floor(rng() * SIZES.length)] * (rng() < 0.55 ? 1 : -1));
-            if (cellOk(cell)) return cell;
+            if (cellOk(cell) && joins(cell)) return cell;
         }
-        return [2, -1, 2];
+        return fromLibrary();
     }
 
     // Shift a whole line by octaves so it sits within the guitar's comfortable written
@@ -410,14 +466,14 @@
         };
         const dirs = pool.directions.filter(d => directionAllowed(card.pattern, d));
         card.direction = pick(dirs.length ? dirs : ['forward'], rng);
-        if (card.pattern === 'melodic-cells') card.cell = randomCell(rng);
+        if (card.pattern === 'melodic-cells') card.cell = randomCell(rng, card.direction, card.progression);
         return card;
     }
 
     function cardId(c) { return [c.root, c.scale, c.pattern, c.direction, c.progression, (c.cell || []).join(',')].join('|'); }
 
     return {
-        describeCell, randomCell, cellOk, cellOffsets,
+        describeCell, describeCellDegrees, randomCell, cellOk, cellJoin, cellJoinOk, cellOffsets, CELL_LIBRARY,
         LETTERS, SCALES, PATTERNS, DIRECTIONS, PROGRESSIONS, LEVELS, PITCH_CLASSES, NATURAL_KEYS,
         noteName, toMidi, parseFormula, isTertian, patternAllowed, directionAllowed, bestRootName, pitchClassOf,
         buildScale, generateExercise, drawCard, cardId, mod
