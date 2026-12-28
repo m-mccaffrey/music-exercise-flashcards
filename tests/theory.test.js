@@ -128,7 +128,7 @@ test('exercises stay in a guitar-friendly written range (E3..E6, at most a semit
     const rng = seeded(11);
     for (let i = 0; i < 2000; i++) {
         const c = T.drawCard(i % 2 ? 'pro' : 'hard', rng);
-        for (const n of T.generateExercise(c.root, c.scale, c.pattern, c.direction, c.progression, { cell: c.cell, plan: c.plan })) {
+        for (const n of T.generateExercise(c.root, c.scale, c.pattern, c.direction, c.progression, { cell: c.cell })) {
             if (n.rest) continue;
             const m = T.toMidi(n);
             assert.ok(m >= 51 && m <= 89, `${T.noteName(n)}${n.octave} in ${JSON.stringify(c)}`);
@@ -188,21 +188,6 @@ test('melodic cells are sequenced through the scale', () => {
     assert.deepEqual(names(back).slice(0, 4), ['G4', 'D4', 'E4', 'C4']);
 });
 
-test('approach tones follow the Barry Harris rule', () => {
-    // C major thirds, up. Target C: B is in the scale, so use D above. Target D: C# isn't, so C#.
-    const a = names(T.generateExercise('C', 'major', 'thirds', 'forward', 'up', { plan: [1, 0] }));
-    assert.deepEqual(a.slice(0, 6), ['D4', 'C4', 'E4', 'C#4', 'D4', 'F4']);
-    // Target F: E is in the scale -> G above.
-    assert.deepEqual(a.slice(9, 12), ['G4', 'F4', 'A4']);
-    // Enclosures: target D -> E above, C# below; target C (B in scale) -> Db above, B below.
-    const e = names(T.generateExercise('C', 'major', 'thirds', 'forward', 'up', { plan: [2, 0] }));
-    assert.deepEqual(e.slice(0, 4), ['Db4', 'B3', 'C4', 'E4']);
-    assert.deepEqual(e.slice(4, 8), ['E4', 'C#4', 'D4', 'F4']);
-    // Approach spelled from the letter below where possible (Eb major, target F: E natural).
-    const f = names(T.generateExercise('Eb', 'major', 'thirds', 'forward', 'up', { plan: [1, 0] }));
-    assert.deepEqual(f.slice(3, 5), ['E4', 'F4']);
-});
-
 test('levels only draw from their allowed material', () => {
     const rng = seeded(5);
     for (let i = 0; i < 500; i++) {
@@ -260,9 +245,8 @@ test('drone chords: one per cell, on its first note, built on its degree', () =>
     const triads = run('triads', 'forward', 'down');
     assert.deepEqual(pcs(triads[3]), [11, 2, 5, 9]);
     assert.deepEqual(pcs(triads.at(-1)), [0, 4, 7, 11]);
-    // The chord waits for the note that an approach resolves to.
-    const chords = run('chords', 'forward', 'up', { plan: [1, 1, 0, 0] });
-    assert.deepEqual(at(chords).slice(0, 3), [1, 7, 13]);
+    const chords = run('chords', 'forward', 'up');
+    assert.deepEqual(at(chords).slice(0, 3), [0, 4, 8]);
     assert.deepEqual(at(run('scale', 'forward-backward-alt', 'up')), [0]);
     for (const n of chords) if (n.chord) assert.ok(n.chord[0] >= 40 && n.chord[0] <= 51 && n.chord.slice(1).every(m => m >= 55 && m <= 66));
 });

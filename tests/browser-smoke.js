@@ -57,21 +57,9 @@ const { chromium } = require('playwright');
     for (let i = 0; i < 10; i++) { await page.click('#next'); redrawn = redrawn || await cellText() !== kept; }
     if (!redrawn) errors.push('Regenerate never changed the cell');
     await page.selectOption('#cell', '1,1,2');
-    await page.selectOption('#plan', 'none');
     if (!(await cellText()).includes('1 2 3 5')) errors.push('library cell not shown: ' + await cellText());
     await check('melodic cell');
 
-    // Approaches: the menu offers plans that suit the pattern and the card explains them.
-    await page.selectOption('#pattern', 'chords');
-    await page.selectOption('#plan', '1,1,0,0');
-    if (!(await cellText()).includes('→1 →3 5 7')) errors.push('plan not shown: ' + await cellText());
-    if (!(await page.textContent('#card-rules')).includes('The first one is a pickup')) errors.push('approach rule not shown');
-    await check('approaches');
-    await page.selectOption('#pattern', 'scale');
-    if (await page.isVisible('#plan-control')) errors.push('approach menu shown for a full scale');
-    await check('full scale');
-    await page.selectOption('#pattern', 'chords');
-    await page.selectOption('#plan', '1,1,0,0');
     if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
 
     // Drone chords: off adds nothing; on adds four voices per chord; Stop silences them.
@@ -87,7 +75,6 @@ const { chromium } = require('playwright');
         await page.click('#play');
         return n;
     };
-    await page.selectOption('#plan', 'none');
     const plain = await playedOscs();
     await page.check('#drone');
     const droned = await playedOscs();

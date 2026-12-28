@@ -200,11 +200,9 @@
         return direction === 'backward' ? p.bwd.slice().reverse() : p.fwd;
     }
 
-    // Returns { cells, ending }: notes are { k: scale degree, ornament, chordOn }; chordOn
-    // is the cell's degree on its first note, otherwise null. The ornament
-    // comes from the card's plan (one entry per note of the shape, same in every cell).
-    function cellDegrees(len, direction, progression, shape, plan) {
-        const fwd = shape.map((off, i) => ({ off, ornament: plan ? plan[i] : PLAIN }));
+    // Returns { cells, ending }: notes are { k: scale degree, chordOn }; chordOn is the
+    // cell's degree on its first note, otherwise null.
+    function cellDegrees(len, direction, progression, fwd) {
         const bwd = fwd.slice().reverse();
         const alternating = direction.endsWith('-alt');
         const forwardFirst = direction === 'forward-backward-alt';
@@ -212,8 +210,7 @@
         const stamp = (i) => {
             const base = progression === 'up' ? i : len - i;
             const isFwd = alternating ? (i % 2 === 0) === forwardFirst : direction === 'forward';
-            return (isFwd ? fwd : bwd).map((n, j) =>
-                ({ k: base + n.off, off: n.off, ornament: n.ornament, chordOn: j === 0 ? base : null }));
+            return (isFwd ? fwd : bwd).map((off, j) => ({ k: base + off, chordOn: j === 0 ? base : null }));
         };
         for (let i = 0; i < len; i++) cells.push(stamp(i));
         // The exercise ends where the next stamp (back on the tonic) would begin, but
@@ -222,123 +219,20 @@
         return { cells, ending: mod(next.k, len) === 0 ? next : null };
     }
 
-    // ---------- Approach tones (Barry Harris style) ----------
-    // approach:  half step below the target, unless that pitch is already in the scale,
-    //            in which case the scale tone above the target.
-    // enclosure: scale tone above, then half step below; if the half step below is a
-    //            scale tone, the chromatic half step above, then that scale tone below.
-    const PLAIN = 0, APPROACH = 1, ENCLOSURE = 2;
-    const ORNAMENT_LENGTH = [0, 1, 2];
-
-    function spellApproach(targetMidi, targetLetter, fromBelow) {
-        const midi = fromBelow ? targetMidi - 1 : targetMidi + 1;
-        const neighbour = shiftLetter(targetLetter, fromBelow ? -1 : 1);
-        const n = spellWithLetter(midi, neighbour);
-        if (n && Math.abs(n.acc) <= 1) return n;
-        return spellWithLetter(midi, targetLetter);
-    }
-
-    function approachNotes(scale, k, kind) {
-        const target = scale.degree(k);
-        const tMidi = toMidi(target);
-        const pcs = new Set(scale.notes.map(n => mod(toMidi(n), 12)));
-        const belowInScale = pcs.has(mod(tMidi - 1, 12));
-        const aboveInScale = pcs.has(mod(tMidi + 1, 12));
-        const chromBelow = () => spellApproach(tMidi, target.letter, true);
-        const chromAbove = () => spellApproach(tMidi, target.letter, false);
-        if (kind === APPROACH) return [belowInScale ? scale.degree(k + 1) : chromBelow()];
-        if (kind === ENCLOSURE) {
-            if (!belowInScale) return [scale.degree(k + 1), chromBelow()];
-            if (!aboveInScale) return [chromAbove(), scale.degree(k - 1)];
-            return [scale.degree(k + 1), scale.degree(k - 1)];
-        }
-        return [];
-    }
-
-    // ---------- Ornament plans ----------
-    // A plan says which notes of the shape are approached or enclosed, and is the same
-    // in every cell, so the card's text gives the whole exercise. Lines are in eighths;
-    // an approach before the very first note is a pickup. A plan fits when:
-    // - every approached or enclosed note is a chord tone (1 3 5 7 of the chord built on
-    //   the cell's degree) and lands on a beat
-    // - every other beat has a chord tone, or the first note of an enclosure
-    function isChordTone(off) { return [0, 2, 4, 6].includes(mod(off, 7)); }
-
-    function planFits(shape, direction, plan) {
-        const { cells } = cellDegrees(7, direction, 'up', shape, plan);
-        let pos = cells[0][0].ornament === APPROACH ? -1 : 0;
-        for (const cell of cells) {
-            for (const n of cell) {
-                pos += ORNAMENT_LENGTH[n.ornament];
-                const onBeat = mod(pos, 2) === 0;
-                if (n.ornament !== PLAIN && !(onBeat && isChordTone(n.off))) return false;
-                if (onBeat && !isChordTone(n.off)) return false;
-                pos++;
-            }
-        }
-        return true;
-    }
-
-    // All plans that suit a card: they fit the beat, have at most one enclosure per cell,
-    // and never make an ornament repeat the note next to it.
-    function validPlans(card) {
-        if (card.pattern === 'scale' || !isTertian(card.scale)) return [];
-        const shape = forwardShape(card.pattern, card.direction, card.cell);
-        let plans = [[]];
-        for (let i = 0; i < shape.length; i++) {
-            plans = plans.flatMap(p => [PLAIN, APPROACH, ENCLOSURE].map(o => p.concat(o)));
-        }
-        return plans.filter(plan => {
-            if (plan.every(o => o === PLAIN) || plan.filter(o => o === ENCLOSURE).length > 1) return false;
-            if (!planFits(shape, card.direction, plan)) return false;
-            const notes = generateExercise(card.root, card.scale, card.pattern, card.direction, card.progression,
-                { cell: card.cell, plan });
-            return !notes.some((n, i) => i > 0 && (n.ornament || notes[i - 1].ornament) && toMidi(n) === toMidi(notes[i - 1]));
-        });
-    }
-
-    // A random plan using only the allowed ornaments, or null if none suits the card.
-    // Plans with and without an enclosure are equally likely when both exist.
-    function randomPlan(card, rng, allowEnclosures) {
-        rng = rng || Math.random;
-        const plans = validPlans(card);
-        const enclosed = allowEnclosures ? plans.filter(p => p.includes(ENCLOSURE)) : [];
-        const approached = plans.filter(p => !p.includes(ENCLOSURE));
-        const groups = [enclosed, approached].filter(g => g.length);
-        return groups.length ? pick(pick(groups, rng), rng) : null;
-    }
-
-    // Shape as degrees of the chord/scale on each note: "1 →3 (5) low 7".
-    // → marks an approached note, ( ) an enclosed one.
-    function describeShape(shape, plan) {
-        return shape.map((o, i) => {
-            const name = o === 7 ? '8' : (o < 0 ? 'low ' : '') + (mod(o, 7) + 1);
-            const orn = plan ? plan[i] : PLAIN;
-            return orn === APPROACH ? '→' + name : orn === ENCLOSURE ? '(' + name + ')' : name;
-        }).join(' ');
+    // Shape as degrees of the chord/scale on each note: "1 3 5 low 7".
+    function describeShape(shape) {
+        return shape.map(o => o === 7 ? '8' : (o < 0 ? 'low ' : '') + (mod(o, 7) + 1)).join(' ');
     }
 
     // The text a card needs beyond its name, direction and progression:
     // the shape (when the name doesn't already give it) and how to read it.
     function describeCard(card) {
-        const plan = card.plan;
-        if (card.pattern === 'scale') return { shape: '', rules: [] };
-        if (!plan && !card.cell && !PATTERNS[card.pattern].fwd) return { shape: '', rules: [] };
+        if (!card.cell && !PATTERNS[card.pattern].fwd) return { shape: '', rules: [] };
         const rules = [];
-        const startsWithPickup = plan && plan[card.direction.startsWith('backward') ? plan.length - 1 : 0] === APPROACH;
-        if (plan && plan.includes(APPROACH)) {
-            rules.push('→ Approach: play the half step below first. If that is in the scale, play the scale tone above instead.' +
-                (startsWithPickup ? ' The first one is a pickup.' : ''));
-        }
-        if (plan && plan.includes(ENCLOSURE)) {
-            rules.push('( ) Enclosure: play the scale tone above, then the half step below first. ' +
-                'If the half step below is in the scale, play the half step above, then the scale tone below.');
-        }
         if (card.direction !== 'forward') {
-            rules.push((card.direction === 'backward' ? 'Backward' : 'Backward cells') + ': read right to left' +
-                (plan ? '; approaches and enclosures still come before their note.' : '.'));
+            rules.push((card.direction === 'backward' ? 'Backward' : 'Backward cells') + ': read right to left.');
         }
-        return { shape: describeShape(forwardShape(card.pattern, card.direction, card.cell), plan), rules };
+        return { shape: describeShape(forwardShape(card.pattern, card.direction, card.cell)), rules };
     }
 
     // MIDI notes of the 1 3 5 7 chord on a scale degree, voiced for a backing drone: root
@@ -351,9 +245,8 @@
     }
 
     // Returns an array of notes (with durations) ready to render and play.
-    // The first note of each cell carries `chord`, the drone that starts there; an approach
-    // or enclosure before it still sounds over the previous chord and resolves into it.
-    // opts: { cell: interval list for melodic cells, plan: ornament per note of the shape }
+    // The first note of each cell carries `chord`, the drone that starts there.
+    // opts: { cell: interval list for melodic cells }
     function generateExercise(rootName, scaleType, pattern, direction, progression, opts) {
         opts = Object.assign({}, opts);
         if (pattern === 'melodic-cells' && !opts.cell) opts.cell = randomCell(Math.random, direction, progression);
@@ -365,14 +258,12 @@
             notes[0].chord = droneChord(scale, 0);
         } else {
             const shape = forwardShape(pattern, direction, opts.cell);
-            const { cells, ending } = cellDegrees(scale.len, direction, progression, shape, opts.plan);
+            const { cells, ending } = cellDegrees(scale.len, direction, progression, shape);
             for (const n of [].concat(...cells, ending || [])) {
-                for (const a of approachNotes(scale, n.k, n.ornament)) notes.push(Object.assign(asNote(a), { ornament: true }));
                 const note = asNote(scale.degree(n.k));
                 if (n.chordOn !== null) note.chord = droneChord(scale, n.chordOn);
                 notes.push(note);
             }
-            if (cells[0][0].ornament === APPROACH) notes[0].pickup = true;
         }
         notes[notes.length - 1].duration = 'q';
         return fitRange(notes);
@@ -394,7 +285,7 @@
 
     // The cell as scale degrees when built on the tonic, e.g. "1 3 2 5". Notes under
     // the tonic are marked "low".
-    function describeCellDegrees(cell, plan) { return describeShape(cellOffsets(cell), plan); }
+    function describeCellDegrees(cell) { return describeShape(cellOffsets(cell)); }
 
     // Common cells, written as offsets from the degree they're built on.
     const CELL_LIBRARY = [
@@ -498,11 +389,8 @@
     const INTERVALS = ['thirds', 'fourths', 'fifths', 'sixths', 'sevenths'];
     const CHORDAL = ['triads', 'chords', 'arpeggios', 'pivot-arpeggios'];
 
-    const PRO_ORNAMENTS = { chance: 0.5, patterns: INTERVALS.concat(RUNS, CHORDAL, 'melodic-cells'), enclosures: true };
-
     // Each level is a list of pools; a card picks a pool (by weight), then one
-    // option from each field of that pool. `ornaments` is how often cards with those
-    // patterns get approaches (and enclosures), when any plan suits the card.
+    // option from each field of that pool.
     const LEVELS = {
         easy: {
             name: 'Easy',
@@ -524,20 +412,20 @@
         },
         hard: {
             name: 'Hard',
-            description: 'Every major-scale mode in all 12 keys, including triads and arpeggios, some with approach notes.',
+            description: 'Every major-scale mode in all 12 keys, including triads and arpeggios.',
             pools: [
-                { weight: 1, ornaments: { chance: 0.4, patterns: CHORDAL, enclosures: false }, keys: ALL_KEYS, scales: MAJOR_MODES, patterns: RUNS.concat(INTERVALS, CHORDAL),
+                { weight: 1, keys: ALL_KEYS, scales: MAJOR_MODES, patterns: RUNS.concat(INTERVALS, CHORDAL),
                   directions: ALL_DIRS, progressions: ['up', 'down'] }
             ]
         },
         pro: {
             name: 'Pro',
-            description: 'Melodic & harmonic minor modes, ethnic and symmetric scales, melodic cells, approaches and enclosures.',
+            description: 'Melodic & harmonic minor modes, ethnic and symmetric scales, melodic cells.',
             pools: [
-                { weight: 3, ornaments: PRO_ORNAMENTS, keys: ALL_KEYS,
+                { weight: 3, keys: ALL_KEYS,
                   scales: Object.keys(SCALES).filter(s => isTertian(s)),
                   patterns: RUNS.concat(INTERVALS, CHORDAL), directions: ALL_DIRS, progressions: ['up', 'down'] },
-                { weight: 2, ornaments: PRO_ORNAMENTS, keys: ALL_KEYS,
+                { weight: 2, keys: ALL_KEYS,
                   scales: Object.keys(SCALES).filter(s => isTertian(s)),
                   patterns: ['melodic-cells'], directions: ALL_DIRS, progressions: ['up', 'down'] },
                 { weight: 1, keys: ALL_KEYS, scales: Object.keys(SCALES).filter(s => !isTertian(s)),
@@ -548,7 +436,7 @@
 
     function pick(arr, rng) { return arr[Math.floor(rng() * arr.length)]; }
 
-    // Returns { root, scale, pattern, direction, progression, cell?, plan? }. `key` entries are either
+    // Returns { root, scale, pattern, direction, progression, cell? }. `key` entries are either
     // pitch-class numbers (spelled per scale) or explicit root names.
     function drawCard(level, rng) {
         rng = rng || Math.random;
@@ -568,19 +456,13 @@
         const dirs = pool.directions.filter(d => directionAllowed(card.pattern, d));
         card.direction = pick(dirs.length ? dirs : ['forward'], rng);
         if (card.pattern === 'melodic-cells') card.cell = randomCell(rng, card.direction, card.progression);
-        const orn = pool.ornaments;
-        if (orn && orn.patterns.includes(card.pattern) && rng() < orn.chance) {
-            const plan = randomPlan(card, rng, orn.enclosures);
-            if (plan) card.plan = plan;
-        }
         return card;
     }
 
-    function cardId(c) { return [c.root, c.scale, c.pattern, c.direction, c.progression, (c.cell || []).join(',')].concat(c.plan ? c.plan.join(',') : []).join('|'); }
+    function cardId(c) { return [c.root, c.scale, c.pattern, c.direction, c.progression, (c.cell || []).join(',')].join('|'); }
 
     return {
-        describeCard, validPlans, randomPlan, planFits, approachNotes, APPROACH, ENCLOSURE,
-        describeCell, describeCellDegrees, randomCell, cellOk, cellJoin, cellJoinOk, cellOffsets, CELL_LIBRARY,
+        describeCard, describeCell, describeCellDegrees, randomCell, cellOk, cellJoin, cellJoinOk, cellOffsets, CELL_LIBRARY,
         LETTERS, SCALES, PATTERNS, DIRECTIONS, PROGRESSIONS, LEVELS, PITCH_CLASSES, NATURAL_KEYS,
         noteName, toMidi, parseFormula, isTertian, patternAllowed, directionAllowed, bestRootName, pitchClassOf,
         buildScale, generateExercise, drawCard, cardId, mod
