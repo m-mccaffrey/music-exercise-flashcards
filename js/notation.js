@@ -18,6 +18,10 @@
     function toBars(notes) {
         const bars = [];
         let bar = [], ticks = 0;
+        if (notes.length && notes[0].pickup) { // rests, then the pickup on the last eighth
+            bar = [{ rest: true, duration: 'h' }, { rest: true, duration: 'q' }, { rest: true, duration: '8' }];
+            ticks = TICKS_PER_BAR - 1;
+        }
         for (const n of notes) {
             const t = TICKS[n.duration || '8'];
             if (ticks + t > TICKS_PER_BAR) { bars.push(fillBar(bar, ticks)); bar = []; ticks = 0; }

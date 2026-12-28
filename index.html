@@ -33,6 +33,7 @@
         <label id="cell-control" hidden>Cell <select id="cell"></select></label>
         <label>Direction <select id="direction"></select></label>
         <label>Progression <select id="progression"></select></label>
+        <label id="plan-control" hidden>Approaches <select id="plan"></select></label>
         <button type="button" id="random" class="secondary">Random</button>
     </section>
 
@@ -42,6 +43,7 @@
                 <h2 id="card-title">–</h2>
                 <div id="card-formula" class="formula"></div>
                 <div id="card-line" class="card-line" hidden></div>
+                <div id="card-rules" class="card-rules"></div>
             </div>
             <div id="card-tags" class="tags"></div>
         </div>
@@ -54,13 +56,6 @@
         <button type="button" id="play">▶ Play <kbd>P</kbd></button>
         <label class="tempo">Tempo <input type="range" id="tempo" min="40" max="240" value="80" step="4"> <output id="tempo-value">80</output> BPM</label>
         <label class="check"><input type="checkbox" id="loop"> Loop</label>
-        <label class="check" title="Barry Harris style: half step below the target; if that note is in the scale, the scale tone above instead.">Approach tones
-            <select id="approach">
-                <option value="none">Off</option>
-                <option value="approach">Approach</option>
-                <option value="enclosure">Enclosure</option>
-            </select>
-        </label>
     </section>
 
     <section class="practice" id="practice">

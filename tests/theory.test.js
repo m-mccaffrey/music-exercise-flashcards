@@ -128,7 +128,7 @@ test('exercises stay in a guitar-friendly written range (E3..E6, at most a semit
     const rng = seeded(11);
     for (let i = 0; i < 2000; i++) {
         const c = T.drawCard(i % 2 ? 'pro' : 'hard', rng);
-        for (const n of T.generateExercise(c.root, c.scale, c.pattern, c.direction, c.progression, { cell: c.cell, approach: i % 3 ? 'enclosure' : 'none' })) {
+        for (const n of T.generateExercise(c.root, c.scale, c.pattern, c.direction, c.progression, { cell: c.cell, plan: c.plan })) {
             if (n.rest) continue;
             const m = T.toMidi(n);
             assert.ok(m >= 51 && m <= 89, `${T.noteName(n)}${n.octave} in ${JSON.stringify(c)}`);
@@ -190,16 +190,16 @@ test('melodic cells are sequenced through the scale', () => {
 
 test('approach tones follow the Barry Harris rule', () => {
     // C major thirds, up. Target C: B is in the scale, so use D above. Target D: C# isn't, so C#.
-    const a = names(T.generateExercise('C', 'major', 'thirds', 'forward', 'up', { approach: 'approach' }));
+    const a = names(T.generateExercise('C', 'major', 'thirds', 'forward', 'up', { plan: [1, 0] }));
     assert.deepEqual(a.slice(0, 6), ['D4', 'C4', 'E4', 'C#4', 'D4', 'F4']);
     // Target F: E is in the scale -> G above.
     assert.deepEqual(a.slice(9, 12), ['G4', 'F4', 'A4']);
     // Enclosures: target D -> E above, C# below; target C (B in scale) -> Db above, B below.
-    const e = names(T.generateExercise('C', 'major', 'thirds', 'forward', 'up', { approach: 'enclosure' }));
+    const e = names(T.generateExercise('C', 'major', 'thirds', 'forward', 'up', { plan: [2, 0] }));
     assert.deepEqual(e.slice(0, 4), ['Db4', 'B3', 'C4', 'E4']);
     assert.deepEqual(e.slice(4, 8), ['E4', 'C#4', 'D4', 'F4']);
     // Approach spelled from the letter below where possible (Eb major, target F: E natural).
-    const f = names(T.generateExercise('Eb', 'major', 'thirds', 'forward', 'up', { approach: 'approach' }));
+    const f = names(T.generateExercise('Eb', 'major', 'thirds', 'forward', 'up', { plan: [1, 0] }));
     assert.deepEqual(f.slice(3, 5), ['E4', 'F4']);
 });
 

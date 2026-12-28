@@ -93,11 +93,31 @@
         return manualCell;
     }
 
+    // Approaches: the menu lists only the plans that suit the current card. Like the
+    // cell, a random plan stays until Regenerate or until it no longer fits.
+    let manualPlan = null;
+    function manualPlanFor(m, card) {
+        const plans = T.validPlans(card);
+        const values = plans.map(String);
+        fillSelect($('plan'), [['none', 'Off'], ['random', 'Random']].concat(
+            plans.map(p => [String(p), T.describeCard(Object.assign({}, card, { plan: p })).shape])));
+        $('plan-control').hidden = !plans.length;
+        if (!plans.length) return null; // keep the choice for the next pattern that allows it
+        if (m.plan !== 'random' && !values.includes(m.plan)) m.plan = 'none';
+        $('plan').value = m.plan;
+        if (m.plan === 'none') return null;
+        if (m.plan !== 'random') return plans[values.indexOf(m.plan)];
+        if (!manualPlan || !values.includes(String(manualPlan))) manualPlan = T.randomPlan(card, Math.random, true);
+        return manualPlan;
+    }
+
     function manualCard() {
         const m = state.settings.manual;
         const card = { root: T.bestRootName(+m.pc, m.scale), scale: m.scale, pattern: m.pattern,
             direction: m.direction, progression: m.progression };
         if (m.pattern === 'melodic-cells') card.cell = manualCellFor(m);
+        const plan = manualPlanFor(m, card);
+        if (plan) card.plan = plan;
         return card;
     }
 
@@ -130,31 +150,40 @@
         showCard(card);
     }
 
-    // Next card / Regenerate: also draws a new random cell in manual mode.
-    function regenerate() { manualCell = null; nextCard(); }
+    // Next card / Regenerate: also draws a new random cell and approaches in manual mode.
+    function regenerate() { manualCell = null; manualPlan = null; nextCard(); }
 
     function showCard(card) {
         stopPlayback();
         state.card = card;
-        const approach = state.settings.approach || 'none';
         state.notes = T.generateExercise(card.root, card.scale, card.pattern, card.direction, card.progression,
-            { cell: card.cell, approach });
+            { cell: card.cell, plan: card.plan });
         const scale = T.SCALES[card.scale];
         $('card-title').textContent = card.root + ' ' + scale.name;
         const spelled = T.buildScale(card.root, card.scale).notes.map(T.noteName);
         $('card-formula').textContent = scale.formula;
         const tags = [T.PATTERNS[card.pattern].name, T.DIRECTIONS[card.direction]];
         if (card.pattern !== 'scale') tags.push('Progression: ' + T.PROGRESSIONS[card.progression]);
-        if (card.pattern !== 'scale' && approach !== 'none') tags.push(approach === 'approach' ? 'With approach tones' : 'With enclosures');
+        if (card.plan) {
+            tags.push([[T.APPROACH, 'Approaches'], [T.ENCLOSURE, 'Enclosures']]
+                .filter(([o]) => card.plan.includes(o)).map(([, name]) => name).join(' + '));
+        }
+        const text = T.describeCard(card);
         const lineEl = $('card-line');
-        lineEl.hidden = !card.cell;
+        lineEl.hidden = !text.shape;
+        lineEl.innerHTML = '<span class="muted">Cell</span>';
+        lineEl.appendChild(document.createTextNode(text.shape));
         if (card.cell) {
-            lineEl.innerHTML = '<span class="muted">Cell</span>';
-            lineEl.appendChild(document.createTextNode(T.describeCellDegrees(card.cell)));
             const steps = document.createElement('span');
             steps.className = 'muted cell-steps';
             steps.textContent = T.describeCell(card.cell);
             lineEl.appendChild(steps);
+        }
+        $('card-rules').innerHTML = '';
+        for (const rule of text.rules) {
+            const p = document.createElement('p');
+            p.textContent = rule;
+            $('card-rules').appendChild(p);
         }
         $('card-tags').innerHTML = '';
         for (const t of tags) {
@@ -565,7 +594,7 @@
         document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
             state.settings.level = b.dataset.level; saveSettings(); applyMode(); nextCard();
         }));
-        for (const id of ['key', 'scale', 'pattern', 'cell', 'direction', 'progression']) {
+        for (const id of ['key', 'scale', 'pattern', 'cell', 'plan', 'direction', 'progression']) {
             $(id).addEventListener('change', () => {
                 state.settings.manual[id === 'key' ? 'pc' : id] = $(id).value;
                 syncManualControls(); saveSettings(); nextCard();
@@ -575,16 +604,12 @@
             const c = T.drawCard('pro');
             const m = state.settings.manual;
             Object.assign(m, { pc: T.pitchClassOf(c.root), scale: c.scale, pattern: c.pattern,
-                direction: c.direction, progression: c.progression, cell: 'random' });
+                direction: c.direction, progression: c.progression, cell: 'random', plan: c.plan ? 'random' : 'none' });
             manualCell = c.cell || null;
+            manualPlan = c.plan || null;
             syncManualControls(); saveSettings(); nextCard();
         });
         $('next').addEventListener('click', regenerate);
-        $('approach').value = state.settings.approach || 'none';
-        $('approach').addEventListener('change', () => {
-            state.settings.approach = $('approach').value; saveSettings();
-            if (state.card) showCard(state.card);
-        });
         $('midi-enable').addEventListener('click', () => enableMidi(true));
         $('new-take').addEventListener('click', newTake);
         $('play-best').addEventListener('click', playBest);
