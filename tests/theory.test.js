@@ -143,6 +143,7 @@ test('random cells follow the shape rules and join cleanly', () => {
         for (const progression of ['up', 'down']) {
             for (let i = 0; i < 1000; i++) {
                 const cell = T.randomCell(rng, direction, progression);
+                assert.ok([2, 3, 4, 6].includes(cell.length + 1), 'length: ' + cell);
                 assert.ok(lib.has(String(cell)) || T.cellOk(cell), String(cell));
                 // Check the join on real notes, not just the formula.
                 const notes = T.generateExercise('C', 'major', 'melodic-cells', direction, progression, { cell });
@@ -158,6 +159,10 @@ test('random cells follow the shape rules and join cleanly', () => {
 
 test('cell shape rules', () => {
     assert.equal(T.cellOk([2, -1, 2]), true);
+    assert.equal(T.cellOk([2, -1, 2, -1]), false, '5 notes');
+    assert.equal(T.cellOk([1, 1, 2, -1, -1]), true, '6 notes');
+    assert.equal(T.cellOk([-2]), true, '2 notes');
+    assert.equal(T.cellOk([2]), false, 'same as Thirds');
     assert.equal(T.cellOk([1, 1, 1]), false, 'scale run');
     assert.equal(T.cellOk([2, 2]), false, 'triad');
     assert.equal(T.cellOk([2, 3]), false, 'stacked leaps');

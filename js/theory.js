@@ -289,6 +289,13 @@
 
     // Common cells, written as offsets from the degree they're built on.
     const CELL_LIBRARY = [
+        // 3 notes
+        [0, 2, 1],        // 1 3 2
+        [0, 3, 2],        // 1 4 3
+        [0, 4, 2],        // 1 5 3
+        [0, 1, 4],        // 1 2 5
+        [0, -1, 2],       // 1 low-7 3
+        // 4 notes
         [0, 1, 2, 4],     // 1 2 3 5
         [0, 2, 1, 3],     // 1 3 2 4
         [0, 2, 3, 4],     // 1 3 4 5
@@ -305,7 +312,13 @@
         [0, -1, 0, 2],    // 1 low-7 1 3   (lower neighbour)
         [0, 1, 0, 2],     // 1 2 1 3       (upper neighbour)
         [0, 1, -1, 0],    // 1 2 low-7 1   (turn around the note)
-        [0, 2, 1, -1, 0]  // 1 3 2 low-7 1
+        // 6 notes
+        [0, 1, 2, 4, 3, 2],   // 1 2 3 5 4 3
+        [0, 2, 4, 3, 2, 1],   // 1 3 5 4 3 2
+        [0, 2, 1, 3, 2, 4],   // 1 3 2 4 3 5
+        [0, 2, 4, 5, 4, 2],   // 1 3 5 6 5 3
+        [0, 4, 3, 2, 1, 2],   // 1 5 4 3 2 3
+        [0, -1, 0, 2, 4, 2]   // 1 low-7 1 3 5 3
     ].map(offs => offs.slice(1).map((o, i) => o - offs[i]));
 
     // Scale steps from the last note of one cell to the first note of the next.
@@ -323,16 +336,22 @@
         return j >= 1 && j <= 4;
     }
 
+    // Cell lengths in eighth notes, with how often each is drawn. No 5s: they never line
+    // up with the beat.
+    const CELL_LENGTHS = [[2, 0.1], [3, 0.25], [4, 0.4], [6, 0.25]];
+
     // Shape rules for random cells:
-    // - 3 to 5 notes covering no more than a 6th
-    // - at least one leap (otherwise it's a scale run), at most one of a 4th or more
+    // - 2, 3, 4 or 6 notes covering no more than a 6th
+    // - 2 notes: a step, or a leap down (leaps up are the Thirds, Fourths.. patterns)
+    // - longer: at least one leap (otherwise it's a scale run), at most one of a 4th or more
     // - not just stacked thirds (those are the Triads and Seventh Chords patterns)
     // - a leap of a 4th or more is never extended by another leap the same way
-    // - a leap is never immediately undone, and at most one note is revisited
+    // - a leap is never immediately undone, and at most one note is revisited (two in 6)
     function cellOk(cell) {
         const offs = cellOffsets(cell), size = cell.map(Math.abs);
-        if (cell.length < 2 || cell.length > 4 || size.some(n => n < 1)) return false;
+        if (!CELL_LENGTHS.some(([n]) => n === offs.length) || size.some(n => n < 1)) return false;
         if (Math.max(...offs) - Math.min(...offs) > 5) return false;
+        if (cell.length === 1) return cell[0] < 2;
         if (!size.some(n => n >= 2) || size.filter(n => n >= 3).length > 1) return false;
         if (cell.every(st => st === cell[0])) return false;
         for (let i = 1; i < cell.length; i++) {
@@ -340,28 +359,28 @@
             if (sameWay && Math.min(size[i], size[i - 1]) >= 2 && Math.max(size[i], size[i - 1]) >= 3) return false;
             if (cell[i] === -cell[i - 1] && size[i] >= 2) return false;
         }
-        return new Set(offs).size >= offs.length - 1;
+        return new Set(offs).size >= offs.length - (offs.length === 6 ? 2 : 1);
     }
 
-    // A cell suited to the direction and progression: half the time a common one from
-    // the library, otherwise a new random shape (mostly 4 notes).
+    // A cell suited to the direction and progression: pick a length, then half the time a
+    // common cell of that length (if there is one), otherwise a new random shape.
     function randomCell(rng, direction, progression) {
         rng = rng || Math.random;
         direction = direction || 'forward';
         progression = progression || 'up';
         const joins = (c) => cellJoinOk(c, direction, progression);
         const library = CELL_LIBRARY.filter(joins);
-        const fromLibrary = () => library[Math.floor(rng() * library.length)].slice();
-        if (rng() < 0.5) return fromLibrary();
+        let r = rng(), length = 4;
+        for (const [n, weight] of CELL_LENGTHS) { if ((r -= weight) < 0) { length = n; break; } }
+        const common = library.filter(c => c.length === length - 1);
+        if (common.length && rng() < 0.5) return pick(common, rng).slice();
         const SIZES = [1, 1, 1, 2, 2, 2, 3, 3, 4, 5]; // weight toward steps and thirds
-        const r = rng();
-        const n = r < 0.2 ? 2 : r < 0.8 ? 3 : 4; // intervals; notes = n + 1
-        for (let tries = 0; tries < 500; tries++) {
+        for (let tries = 0; tries < 2000; tries++) {
             const cell = [];
-            for (let i = 0; i < n; i++) cell.push(SIZES[Math.floor(rng() * SIZES.length)] * (rng() < 0.55 ? 1 : -1));
+            for (let i = 1; i < length; i++) cell.push(pick(SIZES, rng) * (rng() < 0.55 ? 1 : -1));
             if (cellOk(cell) && joins(cell)) return cell;
         }
-        return fromLibrary();
+        return pick(library, rng).slice();
     }
 
     // Shift a whole line by octaves so it sits within the guitar's comfortable written
