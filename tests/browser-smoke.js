@@ -74,6 +74,26 @@ const { chromium } = require('playwright');
     await page.selectOption('#plan', '1,1,0,0');
     if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
 
+    // Drone chords: off adds nothing; on adds four voices per chord; Stop silences them.
+    await page.evaluate(() => {
+        window.__oscs = 0;
+        const make = AudioContext.prototype.createOscillator;
+        AudioContext.prototype.createOscillator = function () { window.__oscs++; return make.call(this); };
+    });
+    const playedOscs = async () => {
+        await page.evaluate(() => { window.__oscs = 0; });
+        await page.click('#play');
+        const n = await page.evaluate(() => window.__oscs);
+        await page.click('#play');
+        return n;
+    };
+    await page.selectOption('#plan', 'none');
+    const plain = await playedOscs();
+    await page.check('#drone');
+    const droned = await playedOscs();
+    if (plain < 1 || droned < plain + 4) errors.push(`drone voices: ${plain} without, ${droned} with`);
+    await page.uncheck('#drone');
+
     // MIDI practice: play the current card evenly with one wrong note, then a clean take.
     await page.click('[data-mode="auto"]');
     await page.click('[data-level="easy"]');

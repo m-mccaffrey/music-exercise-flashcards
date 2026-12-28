@@ -200,7 +200,8 @@
         return direction === 'backward' ? p.bwd.slice().reverse() : p.fwd;
     }
 
-    // Returns { cells, ending }: notes are { k: scale degree, ornament } where ornament
+    // Returns { cells, ending }: notes are { k: scale degree, ornament, chordOn }; chordOn
+    // is the cell's degree on its first note, otherwise null. The ornament
     // comes from the card's plan (one entry per note of the shape, same in every cell).
     function cellDegrees(len, direction, progression, shape, plan) {
         const fwd = shape.map((off, i) => ({ off, ornament: plan ? plan[i] : PLAIN }));
@@ -211,7 +212,8 @@
         const stamp = (i) => {
             const base = progression === 'up' ? i : len - i;
             const isFwd = alternating ? (i % 2 === 0) === forwardFirst : direction === 'forward';
-            return (isFwd ? fwd : bwd).map(n => ({ k: base + n.off, off: n.off, ornament: n.ornament }));
+            return (isFwd ? fwd : bwd).map((n, j) =>
+                ({ k: base + n.off, off: n.off, ornament: n.ornament, chordOn: j === 0 ? base : null }));
         };
         for (let i = 0; i < len; i++) cells.push(stamp(i));
         // The exercise ends where the next stamp (back on the tonic) would begin, but
@@ -339,7 +341,18 @@
         return { shape: describeShape(forwardShape(card.pattern, card.direction, card.cell), plan), rules };
     }
 
+    // MIDI notes of the 1 3 5 7 chord on a scale degree, voiced for a backing drone: root
+    // in the bass (E2..D#3), the rest in one octave above it (G3..F#4) so chords move little.
+    function droneChord(scale, k) {
+        return [0, 2, 4, 6].map((off, i) => {
+            const low = i === 0 ? 40 : 55;
+            return low + mod(toMidi(scale.degree(k + off)) - low, 12);
+        });
+    }
+
     // Returns an array of notes (with durations) ready to render and play.
+    // The first note of each cell carries `chord`, the drone that starts there; an approach
+    // or enclosure before it still sounds over the previous chord and resolves into it.
     // opts: { cell: interval list for melodic cells, plan: ornament per note of the shape }
     function generateExercise(rootName, scaleType, pattern, direction, progression, opts) {
         opts = Object.assign({}, opts);
@@ -349,12 +362,15 @@
         let notes = [];
         if (pattern === 'scale') {
             notes = fullScaleDegrees(scale.len, direction).map(k => asNote(scale.degree(k)));
+            notes[0].chord = droneChord(scale, 0);
         } else {
             const shape = forwardShape(pattern, direction, opts.cell);
             const { cells, ending } = cellDegrees(scale.len, direction, progression, shape, opts.plan);
             for (const n of [].concat(...cells, ending || [])) {
                 for (const a of approachNotes(scale, n.k, n.ornament)) notes.push(Object.assign(asNote(a), { ornament: true }));
-                notes.push(asNote(scale.degree(n.k)));
+                const note = asNote(scale.degree(n.k));
+                if (n.chordOn !== null) note.chord = droneChord(scale, n.chordOn);
+                notes.push(note);
             }
             if (cells[0][0].ornament === APPROACH) notes[0].pickup = true;
         }

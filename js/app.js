@@ -281,6 +281,43 @@
         return osc;
     }
 
+    // Backing chord held from the cell's first note until the next chord starts. All drones
+    // of one playback share a bus, so Stop or unticking the box fades them at once.
+    let droneBus = null;
+    function drone(midis, time, dur) {
+        if (!droneBus) {
+            droneBus = audioCtx.createGain();
+            droneBus.connect(audioCtx.destination);
+        }
+        for (const midi of midis) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+            gain.gain.setValueAtTime(0, time);
+            gain.gain.linearRampToValueAtTime(0.055, time + 0.03);
+            gain.gain.setValueAtTime(0.055, time + Math.max(0.03, dur - 0.02));
+            gain.gain.linearRampToValueAtTime(0, time + dur + 0.05);
+            osc.connect(gain).connect(droneBus);
+            osc.start(time);
+            osc.stop(time + dur + 0.06);
+        }
+    }
+
+    function stopDrone() {
+        if (!droneBus) return;
+        const bus = droneBus;
+        droneBus = null;
+        bus.gain.setTargetAtTime(0, audioCtx.currentTime, 0.02);
+        setTimeout(() => bus.disconnect(), 200);
+    }
+
+    function chordSeconds(index) {
+        let ticks = 0, i = index;
+        do { ticks += TICKS[state.notes[i].duration || '8']; i++; } while (i < state.notes.length && !state.notes[i].chord);
+        return ticks * secondsPerTick();
+    }
+
     function scheduler() {
         const horizon = audioCtx.currentTime + 0.12;
         while (play.active && play.nextTime < horizon) {
@@ -296,6 +333,7 @@
             const n = state.notes[play.index];
             const dur = TICKS[n.duration || '8'] * secondsPerTick();
             scheduleNote(n, play.nextTime, dur);
+            if (n.chord && state.settings.drone) drone(n.chord, play.nextTime, chordSeconds(play.index));
             play.queue.push({ time: play.nextTime, index: play.index });
             play.nextTime += dur;
             play.index++;
@@ -334,6 +372,7 @@
     function stopPlayback() {
         play.active = false;
         clearTimeout(play.timer);
+        stopDrone();
         if (play.raf) cancelAnimationFrame(play.raf);
         play.raf = null;
         play.queue = [];
@@ -624,6 +663,11 @@
             state.settings.tempo = +$('tempo').value;
             $('tempo-value').textContent = state.settings.tempo;
             saveSettings();
+        });
+        $('drone').checked = !!state.settings.drone;
+        $('drone').addEventListener('change', () => {
+            state.settings.drone = $('drone').checked; saveSettings();
+            if (!state.settings.drone) stopDrone();
         });
         $('loop').addEventListener('change', () => { state.settings.loop = $('loop').checked; saveSettings(); });
 

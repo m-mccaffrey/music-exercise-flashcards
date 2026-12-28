@@ -246,3 +246,23 @@ test('pivot arpeggios: fixed shapes, no alternating, small joins', () => {
         }
     }
 });
+
+test('drone chords: one per cell, on its first note, built on its degree', () => {
+    const pcs = (n) => n.chord.map(m => m % 12);
+    const run = (pattern, direction, progression, opts) =>
+        T.generateExercise('C', 'major', pattern, direction, progression, opts);
+    const at = (notes) => notes.flatMap((n, i) => n.chord ? [i] : []);
+    const thirds = run('thirds', 'backward', 'up');
+    assert.deepEqual(at(thirds), [0, 2, 4, 6, 8, 10, 12]);
+    assert.deepEqual(pcs(thirds[0]), [0, 4, 7, 11]);
+    assert.deepEqual(pcs(thirds[2]), [2, 5, 9, 0]);
+    // Down starts on the tonic chord, then the 7 chord; the last tonic gets the tonic chord.
+    const triads = run('triads', 'forward', 'down');
+    assert.deepEqual(pcs(triads[3]), [11, 2, 5, 9]);
+    assert.deepEqual(pcs(triads.at(-1)), [0, 4, 7, 11]);
+    // The chord waits for the note that an approach resolves to.
+    const chords = run('chords', 'forward', 'up', { plan: [1, 1, 0, 0] });
+    assert.deepEqual(at(chords).slice(0, 3), [1, 7, 13]);
+    assert.deepEqual(at(run('scale', 'forward-backward-alt', 'up')), [0]);
+    for (const n of chords) if (n.chord) assert.ok(n.chord[0] >= 40 && n.chord[0] <= 51 && n.chord.slice(1).every(m => m >= 55 && m <= 66));
+});
