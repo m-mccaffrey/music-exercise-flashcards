@@ -188,9 +188,8 @@
     // Cell patterns: one cell (run, interval, chord, motif) is built on each scale
     // degree, starting from the tonic: "Up" steps through degrees 0, 1, .. len-1,
     // "Down" through len (the octave), len-1, .. 1. Forward/backward only sets the
-    // order of notes inside each cell. Nothing is added that the description doesn't
-    // imply: the line ends on the next stamp's first note if that note is the tonic,
-    // otherwise on the last note of the last stamp.
+    // order of notes inside each cell. The line ends when the starting chord comes back:
+    // on the first note of the cell that would begin there.
     //
     // The shape is always written in forward order; backward reads it right to left.
     function forwardShape(pattern, direction, cell) {
@@ -213,10 +212,7 @@
             return (isFwd ? fwd : bwd).map((off, j) => ({ k: base + off, chordOn: j === 0 ? base : null }));
         };
         for (let i = 0; i < len; i++) cells.push(stamp(i));
-        // The exercise ends where the next stamp (back on the tonic) would begin, but
-        // only if that stamp starts on the tonic; otherwise the line is left unresolved.
-        const next = stamp(len)[0];
-        return { cells, ending: mod(next.k, len) === 0 ? next : null };
+        return { cells, ending: stamp(len)[0] };
     }
 
     // Shape as degrees of the chord/scale on each note: "1 3 5 low 7".
@@ -259,7 +255,7 @@
         } else {
             const shape = forwardShape(pattern, direction, opts.cell);
             const { cells, ending } = cellDegrees(scale.len, direction, progression, shape);
-            for (const n of [].concat(...cells, ending || [])) {
+            for (const n of [].concat(...cells, ending)) {
                 const note = asNote(scale.degree(n.k));
                 if (n.chordOn !== null) note.chord = droneChord(scale, n.chordOn);
                 notes.push(note);

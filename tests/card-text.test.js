@@ -31,8 +31,7 @@ function readCard(t) {
     const cell = (i) => (alt ? (i % 2 === 0) === forwardFirst : forwardFirst) ? shape : shape.slice().reverse();
     const base = (i) => t.progression === 'Up' ? i : len - i;
     for (let i = 0; i < len; i++) cell(i).forEach(step => out.push(pitch(base(i) + step)));
-    const next = base(len) + cell(len)[0];
-    if (mod(next, len) === 0) out.push(pitch(next));
+    out.push(pitch(base(len) + cell(len)[0])); // back on the starting chord
     return out;
 }
 

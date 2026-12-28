@@ -65,9 +65,9 @@ test('full C major scale, forward and alternating', () => {
 test('thirds up and down', () => {
     assert.deepEqual(names(T.generateExercise('C', 'major', 'thirds', 'forward', 'up')),
         ['C4', 'E4', 'D4', 'F4', 'E4', 'G4', 'F4', 'A4', 'G4', 'B4', 'A4', 'C5', 'B4', 'D5', 'C5']);
-    // Backward stamps going down: the next stamp would start on E, so it ends on D4.
+    // Backward cells going down: back on the C chord, the next cell starts on E.
     assert.deepEqual(names(T.generateExercise('C', 'major', 'thirds', 'backward', 'down')),
-        ['E5', 'C5', 'D5', 'B4', 'C5', 'A4', 'B4', 'G4', 'A4', 'F4', 'G4', 'E4', 'F4', 'D4']);
+        ['E5', 'C5', 'D5', 'B4', 'C5', 'A4', 'B4', 'G4', 'A4', 'F4', 'G4', 'E4', 'F4', 'D4', 'E4']);
     // Down = cells built on the octave, then each degree below it.
     assert.deepEqual(names(T.generateExercise('C', 'major', '3-note', 'forward', 'down')).slice(0, 6),
         ['C5', 'D5', 'E5', 'B4', 'C5', 'D5']);
@@ -111,16 +111,16 @@ test('seventh chords and pivot arpeggios', () => {
         ['B', 'G', 'E', 'C']);
 });
 
-test('exercises end on the next stamp only when it starts on the tonic', () => {
+test('exercises end on the first note of the next tonic cell', () => {
     const last = (...a) => names(T.generateExercise(...a)).at(-1);
     // Forward stamps start on their degree, so the line lands on the tonic.
     assert.equal(last('C', 'major', 'thirds', 'forward', 'up'), 'C5');
     assert.equal(last('C', 'major', 'chords', 'forward', 'down'), 'C4');
-    // Backward thirds would start on E: left dangling on the last stamp (D5 B4).
-    assert.equal(last('C', 'major', 'thirds', 'backward', 'up'), 'B4');
-    assert.equal(last('C', 'major', 'pivot-arpeggios', 'backward', 'up').replace(/\d/, ''), 'B'); // next stamp starts on its 7th: dangles
+    // Backward cells start on their top note.
+    assert.equal(last('C', 'major', 'thirds', 'backward', 'up'), 'E5');
+    assert.equal(last('C', 'major', 'pivot-arpeggios', 'backward', 'up').replace(/\d/, ''), 'B'); // the 7 below the root
     // Alternating: 7 stamps, so the 8th is the other direction from the 1st.
-    assert.equal(last('C', 'major', 'thirds', 'forward-backward-alt', 'up'), 'D5'); // next stamp is backward (E5 C5)
+    assert.equal(last('C', 'major', 'thirds', 'forward-backward-alt', 'up'), 'E5'); // next cell is backward (E5 C5)
     assert.equal(last('C', 'major', 'thirds', 'backward-forward-alt', 'up'), 'C5');
 });
 
@@ -243,7 +243,7 @@ test('drone chords: one per cell, on its first note, built on its degree', () =>
         T.generateExercise('C', 'major', pattern, direction, progression, opts);
     const at = (notes) => notes.flatMap((n, i) => n.chord ? [i] : []);
     const thirds = run('thirds', 'backward', 'up');
-    assert.deepEqual(at(thirds), [0, 2, 4, 6, 8, 10, 12]);
+    assert.deepEqual(at(thirds), [0, 2, 4, 6, 8, 10, 12, 14]);
     assert.deepEqual(pcs(thirds[0]), [0, 4, 7, 11]);
     assert.deepEqual(pcs(thirds[2]), [2, 5, 9, 0]);
     // Down starts on the tonic chord, then the 7 chord; the last tonic gets the tonic chord.
@@ -254,4 +254,17 @@ test('drone chords: one per cell, on its first note, built on its degree', () =>
     assert.deepEqual(at(chords).slice(0, 3), [0, 4, 8]);
     assert.deepEqual(at(run('scale', 'forward-backward-alt', 'up')), [0]);
     for (const n of chords) if (n.chord) assert.ok(n.chord[0] >= 40 && n.chord[0] <= 51 && n.chord.slice(1).every(m => m >= 55 && m <= 66));
+});
+
+test('every exercise ends when the starting chord comes back', () => {
+    const rng = seeded(31);
+    for (let i = 0; i < 4000; i++) {
+        const c = T.drawCard(['easy', 'medium', 'hard', 'pro'][i % 4], rng);
+        if (c.pattern === 'scale') continue;
+        const notes = T.generateExercise(c.root, c.scale, c.pattern, c.direction, c.progression, { cell: c.cell });
+        assert.deepEqual(notes.at(-1).chord, notes[0].chord, JSON.stringify(c));
+        assert.equal(notes.filter(n => n.chord).length, T.buildScale(c.root, c.scale).len + 1);
+    }
+    const back = T.generateExercise('C', 'major', 'triads', 'backward', 'up');
+    assert.deepEqual(names(back).slice(-4), ['F5', 'D5', 'B4', 'G5']);
 });
