@@ -268,3 +268,27 @@ test('every exercise ends when the starting chord comes back', () => {
     const back = T.generateExercise('C', 'major', 'triads', 'backward', 'up');
     assert.deepEqual(names(back).slice(-4), ['F5', 'D5', 'B4', 'G5']);
 });
+
+test('new exercise keeps the key and scale; new key keeps the exercise', () => {
+    const rng = seeded(41);
+    const exercise = (c) => [c.pattern, c.direction, c.progression, String(c.cell)].join('|');
+    for (const level of Object.keys(T.LEVELS)) {
+        const pools = T.LEVELS[level].pools;
+        const inLevel = (c) => pools.some(p => p.scales.includes(c.scale) && p.patterns.includes(c.pattern));
+        const changed = { key: 0, exercise: 0 };
+        for (let i = 0; i < 500; i++) {
+            const c = T.drawCard(level, rng);
+            const e = T.drawCard(level, rng, { key: c });
+            assert.deepEqual([e.root, e.scale], [c.root, c.scale]);
+            if (exercise(e) !== exercise(c)) changed.exercise++;
+            const k = T.drawCard(level, rng, { exercise: c });
+            assert.equal(exercise(k), exercise(c));
+            if (k.root !== c.root || k.scale !== c.scale) changed.key++;
+            for (const x of [e, k]) {
+                assert.ok(inLevel(x) && T.patternAllowed(x.pattern, x.scale), JSON.stringify(x));
+                T.generateExercise(x.root, x.scale, x.pattern, x.direction, x.progression, { cell: x.cell });
+            }
+        }
+        assert.ok(changed.key > 300 && changed.exercise > 300, level + JSON.stringify(changed));
+    }
+});

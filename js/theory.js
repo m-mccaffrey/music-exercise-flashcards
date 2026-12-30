@@ -453,15 +453,20 @@
 
     // Returns { root, scale, pattern, direction, progression, cell? }. `key` entries are either
     // pitch-class numbers (spelled per scale) or explicit root names.
-    function drawCard(level, rng) {
+    // keep: undefined for a whole new card, or { key: card } to stay in that card's root
+    // and scale, or { exercise: card } to play that card's exercise in another key.
+    function drawCard(level, rng, keep) {
         rng = rng || Math.random;
-        const pools = LEVELS[level].pools;
+        const { key: sameKey, exercise } = keep || {};
+        const pools = LEVELS[level].pools.filter(p =>
+            (!sameKey || p.scales.includes(sameKey.scale)) && (!exercise || p.patterns.includes(exercise.pattern)));
         const total = pools.reduce((s, p) => s + p.weight, 0);
         let r = rng() * total, pool = pools[0];
         for (const p of pools) { if ((r -= p.weight) < 0) { pool = p; break; } }
-        const scale = pick(pool.scales, rng);
-        const key = pick(pool.keys, rng);
+        const scale = sameKey ? sameKey.scale : pick(pool.scales, rng);
+        const key = sameKey ? sameKey.root : pick(pool.keys, rng);
         const root = typeof key === 'number' ? bestRootName(key, scale) : key;
+        if (exercise) return Object.assign({}, exercise, { root, scale });
         const card = {
             root, scale,
             pattern: pick(pool.patterns, rng),

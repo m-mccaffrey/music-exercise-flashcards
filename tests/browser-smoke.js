@@ -62,6 +62,32 @@ const { chromium } = require('playwright');
 
     if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
 
+    // New exercise keeps the key and scale, New key keeps the exercise, in both modes.
+    const cardNow = () => page.evaluate(() => ({ key: document.getElementById('card-title').textContent,
+        exercise: document.getElementById('card-tags').textContent + document.getElementById('card-line').textContent }));
+    const checkSplit = async (label) => {
+        for (let i = 0; i < 15; i++) {
+            const a = await cardNow();
+            await page.click('#new-exercise');
+            const b = await cardNow();
+            if (b.key !== a.key || b.exercise === a.exercise) errors.push(`${label}: new exercise ${JSON.stringify([a, b])}`);
+            await page.click('#new-key');
+            const c = await cardNow();
+            if (c.key === b.key || c.exercise !== b.exercise) errors.push(`${label}: new key ${JSON.stringify([b, c])}`);
+            await check(label);
+        }
+    };
+    await checkSplit('manual');
+    await page.selectOption('#scale', 'major');
+    await page.selectOption('#pattern', 'melodic-cells');
+    await page.selectOption('#direction', 'forward');
+    await page.selectOption('#progression', 'up');
+    await page.selectOption('#cell', '1,1,2');
+    await page.click('#new-key');
+    if (await page.inputValue('#cell') !== '1,1,2') errors.push('New key dropped the chosen cell');
+    await page.click('[data-mode="auto"]');
+    for (const level of ['easy', 'hard', 'pro']) { await page.click(`[data-level="${level}"]`); await checkSplit(level); }
+
     // Drone chords: off adds nothing; on adds four voices per chord; Stop silences them.
     await page.evaluate(() => {
         window.__oscs = 0;

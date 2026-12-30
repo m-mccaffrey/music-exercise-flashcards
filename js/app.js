@@ -130,6 +130,36 @@
         showCard(card);
     }
 
+    function setManual(c) {
+        Object.assign(state.settings.manual, { pc: T.pitchClassOf(c.root), scale: c.scale, pattern: c.pattern,
+            direction: c.direction, progression: c.progression, cell: 'random' });
+        manualCell = c.cell || null;
+        syncManualControls(); saveSettings(); nextCard();
+    }
+
+    // New exercise keeps the key and scale; New key keeps the exercise. In manual mode
+    // they draw from everything (the Pro level) and set the menus.
+    function redraw(what) {
+        const old = state.card, manual = state.settings.mode === 'manual';
+        const keep = what === 'exercise' ? { key: old } : { exercise: old };
+        let card;
+        for (let tries = 0; tries < 20; tries++) {
+            card = T.drawCard(manual ? 'pro' : state.settings.level, Math.random, keep);
+            if (T.cardId(card) !== T.cardId(old)) break;
+        }
+        if (manual) {
+            const cell = state.settings.manual.cell;
+            setManual(card);
+            if (what === 'key' && cell !== 'random') { // keep the chosen cell selected in the menu
+                state.settings.manual.cell = cell;
+                syncManualControls(); saveSettings();
+            }
+            return;
+        }
+        state.lastCardId = T.cardId(card);
+        showCard(card);
+    }
+
     // Next card / Regenerate: also draws a new random cell in manual mode.
     function regenerate() { manualCell = null; nextCard(); }
 
@@ -616,14 +646,11 @@
             });
         }
         $('random').addEventListener('click', () => {
-            const c = T.drawCard('pro');
-            const m = state.settings.manual;
-            Object.assign(m, { pc: T.pitchClassOf(c.root), scale: c.scale, pattern: c.pattern,
-                direction: c.direction, progression: c.progression, cell: 'random' });
-            manualCell = c.cell || null;
-            syncManualControls(); saveSettings(); nextCard();
+            setManual(T.drawCard('pro'));
         });
         $('next').addEventListener('click', regenerate);
+        $('new-exercise').addEventListener('click', () => redraw('exercise'));
+        $('new-key').addEventListener('click', () => redraw('key'));
         $('midi-enable').addEventListener('click', () => enableMidi(true));
         $('new-take').addEventListener('click', newTake);
         $('play-best').addEventListener('click', playBest);
@@ -650,6 +677,8 @@
             const tag = e.target.tagName;
             if (tag === 'SELECT' || tag === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
             if (e.key === ' ' || e.key === 'n') { e.preventDefault(); regenerate(); }
+            else if (e.key === 'e') redraw('exercise');
+            else if (e.key === 'k') redraw('key');
             else if (e.key === 'p') startPlayback();
             else if (e.key === 't') newTake();
             else if (e.key === 'b') playBest();
